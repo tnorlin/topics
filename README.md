@@ -18,10 +18,10 @@ This repository is the project's public home.
 | [`clients/webui/`](clients/webui/) | The complete source of each deployed release of the web client | AGPL-3.0-or-later |
 | everything else | Project documentation | Apache-2.0 |
 
-`clients/webui/` stays empty until the first web client release that
-bundles [libsignal](https://github.com/signalapp/libsignal), for end-to-end
-encrypted direct messages. From then on, every deployed release is
-published there before it goes live.
+Every deployed release of the web client is published to `clients/webui/`
+before it goes live, as one commit tagged `webui-v<version>`. The client
+bundles [libsignal](https://github.com/signalapp/libsignal) for end-to-end
+encrypted direct messages.
 
 **Planned:**
 - an architecture overview;
