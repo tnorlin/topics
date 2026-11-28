@@ -22,8 +22,7 @@ version runs without its source being available.
 - **Finding your version:** the running client's **About / Source** link
   points at the tag of the version you're using.
 
-Nothing has been published yet. The first snapshot is the first release
-that bundles libsignal.
+The published versions are the `webui-v*` tags of this repository.
 
 ## Building a release
 
