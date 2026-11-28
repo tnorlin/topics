@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+// The landing stream (vibe-topics #162): boosted posts carry the
+// "from your connections" marker, and "show more posts" never lists a
+// post twice (#62 R1 W26).
+
+let pages: Record<string, unknown>
+let subs: unknown
+const streamCalls: string[] = []
+
+vi.mock('../api', async (orig) => {
+  const real = await orig<typeof import('../api')>()
+  return {
+    ...real,
+    currentDID: () => 'did:plc:me',
+    getToken: () => 'tok',
+    api: vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/stream')) {
+        streamCalls.push(path)
+        const cursor = new URLSearchParams(path.split('?')[1]).get('cursor') ?? ''
+        return pages[cursor] ?? { messages: [], authorAvatars: {}, cursor: '' }
+      }
+      if (path.startsWith('/api/v1/subscriptions')) return subs ?? { subscriptions: [], cursor: '' }
+      return {}
+    }),
+  }
+})
+
+const { StreamPage, countNewPosts } = await import('./StreamPage')
+const { RouterProvider } = await import('../lib/router')
+
+afterEach(() => {
+  cleanup()
+  window.history.pushState(null, '', '/')
+  streamCalls.length = 0
+  subs = undefined
+})
+
+// apiTime is a createdAt as the API sends it: unix microseconds as a
+// string (#62 R3 W28), minutesAgo before now.
+function apiTime(minutesAgo: number): string {
+  return String((Date.now() - minutesAgo * 60000) * 1000)
+}
+
+function post(rkey: string, extra: Record<string, unknown> = {}) {
+  return {
+    uri: `at://did:plc:x/app.vibe.post/${rkey}`, cid: 'c', topicUri: 't', topicName: 'golang', authorDid: 'did:plc:x',
+    authorName: 'Xena', subject: '', content: `post ${rkey}`, hashtags: [], createdAt: apiTime(0), ...extra,
+  }
+}
+
+function renderStream(search = '') {
+  window.history.pushState(null, '', `/${search}`)
+  render(<RouterProvider><StreamPage setMessage={() => {}} onOpenProfile={() => {}} /></RouterProvider>)
+}
+
+describe('StreamPage', () => {
+  it('marks boosted posts and only those', async () => {
+    pages = { '': { messages: [post('a', { boosted: true }), post('b')], authorAvatars: {}, cursor: '' } }
+    renderStream()
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    const marks = document.querySelectorAll('.boost-ref')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].textContent).toContain('from your connections')
+    expect(screen.getByText('post a').closest('li')?.contains(marks[0])).toBe(true)
+  })
+
+  it('show more skips posts already listed', async () => {
+    pages = {
+      '': { messages: [post('a'), post('b')], authorAvatars: {}, cursor: 'c1' },
+      c1: { messages: [post('b'), post('c')], authorAvatars: {}, cursor: '' },
+    }
+    renderStream()
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'show more posts' }))
+    await waitFor(() => expect(screen.getByText('post c')).toBeTruthy())
+    expect(screen.getAllByText('post b')).toHaveLength(1)
+  })
+})
+
+// service#105 R1 note: the "new posts" banner counts posts, not reorders.
+describe('countNewPosts', () => {
+  const at = (rkey: string, minutesAgo: number) => post(rkey, { createdAt: apiTime(minutesAgo) })
+  const loaded = [at('a', 10), at('b', 30), at('c', 5)]
+  it('ignores a reorder of loaded posts', () => {
+    expect(countNewPosts(loaded, [at('b', 30), at('a', 10), at('c', 5)])).toBe(0)
+  })
+  it('ignores an older post that rose to the top, e.g. a newly boosted one', () => {
+    expect(countNewPosts(loaded, [at('old', 60), at('a', 10)])).toBe(0)
+  })
+  it('counts posts newer than everything loaded', () => {
+    expect(countNewPosts(loaded, [at('new1', 1), at('a', 10), at('new2', 2)])).toBe(2)
+  })
+})
+
+describe('the new-posts banner', () => {
+  afterEach(() => {
+    // Back to jsdom's own visibilityState.
+    delete (document as unknown as Record<string, unknown>).visibilityState
+  })
+  it('announces a newer post the poll finds, and not a reorder', async () => {
+    const at = (rkey: string, minutesAgo: number) => post(rkey, { createdAt: apiTime(minutesAgo) })
+    pages = { '': { messages: [at('a', 10), at('b', 30)], authorAvatars: {}, cursor: '' } }
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    renderStream()
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    const poll = async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    // A reorder of the loaded posts: no banner.
+    pages = { '': { messages: [at('b', 30), at('a', 10)], authorAvatars: {}, cursor: '' } }
+    await poll()
+    expect(screen.queryByText(/new post/)).toBeNull()
+    // A newer post: one.
+    pages = { '': { messages: [at('c', 1), at('a', 10), at('b', 30)], authorAvatars: {}, cursor: '' } }
+    await poll()
+    await waitFor(() => expect(screen.getByText(/1 new post — click to refresh/)).toBeTruthy())
+  })
+})
+
+// The topic filter is server-side via topic_uri (#193, webui#72 R1 W55):
+// the link carries the URI, a bare ?topic=name is resolved through the
+// subscriptions, and an unknown topic falls back to client-side filtering.
+describe('the topic filter (#193)', () => {
+  const golangUri = 'at://did:plc:x/app.vibe.topic/golang'
+  const golangUriParam = encodeURIComponent(golangUri)
+
+  it('sends topic_uri from the link uri param, and showMore keeps it', async () => {
+    pages = {
+      '': { messages: [post('a')], authorAvatars: {}, cursor: 'c1' },
+      c1: { messages: [post('b')], authorAvatars: {}, cursor: '' },
+    }
+    renderStream(`?topic=golang&uri=${golangUriParam}`)
+    await waitFor(() => expect(screen.getByText('post a')).toBeTruthy())
+    expect(streamCalls[0]).toContain(`topic_uri=${golangUriParam}`)
+    fireEvent.click(screen.getByRole('button', { name: 'show more posts' }))
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    expect(streamCalls[1]).toContain('cursor=c1')
+    expect(streamCalls[1]).toContain(`topic_uri=${golangUriParam}`)
+  })
+
+  it('resolves a bare ?topic=name through the subscriptions list', async () => {
+    subs = { subscriptions: [{ topic: { uri: golangUri, name: 'golang' } }], cursor: '' }
+    pages = { '': { messages: [post('a')], authorAvatars: {}, cursor: '' } }
+    renderStream('?topic=golang')
+    await waitFor(() => expect(screen.getByText('post a')).toBeTruthy())
+    expect(streamCalls[0]).toContain(`topic_uri=${golangUriParam}`)
+  })
+
+  it('falls back to client-side filtering when the topic is unknown', async () => {
+    subs = { subscriptions: [], cursor: '' }
+    pages = { '': { messages: [post('a', { topicName: 'golang' }), post('b', { topicName: 'other' })], authorAvatars: {}, cursor: '' } }
+    renderStream('?topic=other')
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    expect(screen.queryByText('post a')).toBeNull()
+    expect(streamCalls[0]).not.toContain('topic_uri')
+  })
+})

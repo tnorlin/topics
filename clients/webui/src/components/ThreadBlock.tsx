@@ -1,0 +1,330 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { APIError, api, currentDID, deleteMessage } from '../api'
+import type { AuthorAvatars, TopicMessage } from '../types'
+import { AuthorAvatar, AuthorName, PostTime } from './common'
+import { BlockedCollapse } from './MessageBody'
+
+// Cadence for re-fetching an expanded thread (vibe-topics #180); matches
+// the stream's 12 s poll.
+const THREAD_POLL_MS = 12_000
+
+// ThreadBlock renders a message's inline thread: the "N replies" toggle,
+// the expanded replies (fetched via the parentUri filter, oldest first,
+// paged by cursor), and a small reply composer.
+export function ThreadBlock({
+  msg,
+  avatars,
+  onReplied,
+  onError,
+  onOpenProfile,
+  initiallyExpanded = false,
+  highlightUri,
+  scrollToHighlight = true,
+  canModerate = false,
+}: {
+  msg: TopicMessage
+  avatars: Record<string, string>
+  onReplied: (count: number) => void
+  onError: (m: string) => void
+  onOpenProfile: (did: string) => void
+  // Deep links (vibe-topics #58): open the thread on mount, and
+  // highlight and scroll to one reply once it's loaded.
+  initiallyExpanded?: boolean
+  highlightUri?: string
+  // Scroll the highlighted reply into view once it's first rendered.
+  // The post page passes false because it already shows the reply on
+  // its own card (#43 review R1 F6).
+  scrollToHighlight?: boolean
+  // canModerate: the viewer is the topic's creator or an appointed
+  // moderator, so they may delete any reply (vibe-topics #176). Only the
+  // topic panel knows that; elsewhere a reply's author can still delete
+  // their own.
+  canModerate?: boolean
+}) {
+  const [expanded, setExpanded] = useState(initiallyExpanded)
+  const [replies, setReplies] = useState<TopicMessage[]>([])
+  const [threadAvatars, setThreadAvatars] = useState<Record<string, string>>({})
+  const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [posting, setPosting] = useState(false)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [replying, setReplying] = useState(false)
+  const [replyContent, setReplyContent] = useState('')
+  const seq = useRef(0)
+  // deletedHere: replies deleted from this thread. The index tombstones
+  // them a moment later, so a refetch or poll in between would show them
+  // again; they render as [deleted] until then.
+  const [deletedHere, setDeletedHere] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState<string | null>(null)
+  // pollThread keeps its own sequence: a tick must never invalidate an
+  // in-flight loadThread (show more / post-reply loop), or loadThread's
+  // finally would never clear `loading` (#67 review R1 W34).
+  const pollSeq = useRef(0)
+  // Mirrors of loading/posting for the interval callback (its closure
+  // would see stale state), plus "the reader paged past page 1" so the
+  // poll doesn't rewind the cursor (W33).
+  const loadingRef = useRef(false)
+  const postingRef = useRef(false)
+  const pagedRef = useRef(false)
+  // Derived via useMemo so parent-feed refreshes propagate without
+  // rebuilding the map on every unrelated render (e.g. keystrokes).
+  const avatarMap = useMemo(
+    () => ({ ...avatars, ...threadAvatars }),
+    [avatars, threadAvatars],
+  )
+
+  async function loadThread(append: boolean) {
+    const cur = ++seq.current
+    setLoading(true)
+    loadingRef.current = true
+    try {
+      const cursorParam = append && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ''
+      const res = await api<AuthorAvatars>(
+        `/api/v1/messages?topicUri=${encodeURIComponent(msg.topicUri)}&parentUri=${encodeURIComponent(msg.uri)}&limit=50${cursorParam}`,
+      )
+      if (cur !== seq.current) return
+      const fetched = res.messages || []
+      setReplies((prev) =>
+        append
+          ? // Safety net for #67 R1 W33: never append a URI already listed.
+            [...prev, ...fetched.filter((f) => !prev.some((p) => p.uri === f.uri))]
+          : fetched,
+      )
+      if (append && fetched.length > 0) pagedRef.current = true
+      if (!append) pagedRef.current = false
+      setThreadAvatars((prev) => ({ ...prev, ...(res.authorAvatars || {}) }))
+      setNextCursor(res.cursor || null)
+      setLoaded(true)
+      // Converge the parent's count only when the reload saw the
+      // ENTIRE thread (no next cursor): a partial first page must not
+      // lower the count on threads longer than one page — the parent
+      // may already know more replies exist.
+      if (!append && !res.cursor) onReplied(fetched.length)
+      return fetched
+    } catch (e) {
+      if (cur !== seq.current) return
+      onError(e instanceof APIError ? e.message : 'failed to load replies')
+    } finally {
+      if (cur === seq.current) {
+        setLoading(false)
+        loadingRef.current = false
+      }
+    }
+  }
+
+  // Deep-link mount: load the thread the toggle would have loaded.
+  useEffect(() => {
+    if (initiallyExpanded) void loadThread(false)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // vibe-topics #180: while expanded, poll for incoming replies. The
+  // stream's poll only counts new top-level posts and never re-reads an
+  // open thread, so without this a new reply (e.g. one that also fired a
+  // mention notification) is invisible until reload. Best-effort: a
+  // failed poll keeps the current list, and its own seq guard drops
+  // anything but the latest tick. Merged by URI so "show more" pages
+  // survive, and it never rewinds the cursor once the reader paged
+  // (#67 review R1 W33).
+  async function pollThread() {
+    const cur = ++pollSeq.current
+    try {
+      const res = await api<AuthorAvatars>(
+        `/api/v1/messages?topicUri=${encodeURIComponent(msg.topicUri)}&parentUri=${encodeURIComponent(msg.uri)}&limit=50`,
+      )
+      if (cur !== pollSeq.current) return
+      const fetched = res.messages || []
+      setReplies((prev) => {
+        const byUri = new Map(prev.map((p) => [p.uri, p]))
+        const added: TopicMessage[] = []
+        for (const f of fetched) {
+          if (byUri.has(f.uri)) byUri.set(f.uri, f)
+          else added.push(f)
+        }
+        return [...prev.map((p) => byUri.get(p.uri) ?? p), ...added]
+      })
+      setThreadAvatars((prev) => ({ ...prev, ...(res.authorAvatars || {}) }))
+      // Only a one-page thread may move the cursor; once the reader has
+      // paged, page 1's cursor would rewind "show more replies".
+      if (!pagedRef.current) setNextCursor(res.cursor || null)
+      // Same convergence rule as loadThread: only a full thread (no
+      // cursor) may set the parent's count.
+      if (!res.cursor) onReplied(fetched.length)
+    } catch {
+      // keep the current list
+    }
+  }
+  useEffect(() => {
+    if (!expanded) return
+    const t = window.setInterval(() => {
+      // Skip while a loadThread/post-reply fetch is in flight (W34), and
+      // in hidden tabs — the stream poll gates on visibility the same way.
+      if (loadingRef.current || postingRef.current) return
+      if (document.visibilityState !== 'visible') return
+      void pollThread()
+    }, THREAD_POLL_MS)
+    return () => window.clearInterval(t)
+  }, [expanded, msg.uri, msg.topicUri]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Scroll the highlighted reply into view the first time it renders,
+  // and never again: "more" pages and the post-reply poll loop also
+  // change replies, and must not pull the reader back (#43 review R1
+  // F1). It's only found on loaded pages (50 replies each).
+  const highlighted = useRef<HTMLLIElement>(null)
+  const didScroll = useRef(false)
+  useEffect(() => {
+    if (!scrollToHighlight || didScroll.current || !highlighted.current) return
+    didScroll.current = true
+    highlighted.current.scrollIntoView({ block: 'center' })
+  }, [replies, highlightUri, scrollToHighlight])
+
+  function toggle() {
+    const next = !expanded
+    setExpanded(next)
+    if (next && !loaded && !loading) void loadThread(false)
+  }
+
+  async function submitReply(e: React.FormEvent) {
+    e.preventDefault()
+    if (!replyContent.trim() || posting) return
+    setPosting(true)
+    postingRef.current = true
+    try {
+      // The POST returns once the PDS write commits; the reply reaches
+      // the derived index seconds later via the firehose. Poll the
+      // thread until the reply appears (bounded) so the user sees it
+      // land instead of a stale empty thread until manual refresh.
+      // The loop drives off loadThread's RETURN VALUE — component
+      // state (replies) is a stale closure here, and seq guards
+      // async-result landing, not this loop.
+      const res = await api<{ message: { uri: string } }>('/api/v1/messages', {
+        method: 'POST',
+        body: JSON.stringify({
+          topicUri: msg.topicUri,
+          content: replyContent.trim(),
+          replyTo: msg.uri,
+        }),
+      })
+      setReplyContent('')
+      setReplying(false)
+      const replyUri = res.message?.uri
+      const deadline = Date.now() + 15_000
+      for (;;) {
+        const fetched = await loadThread(false)
+        if (replyUri) {
+          if (fetched?.some((r) => r.uri === replyUri)) break
+        } else {
+          // No URI in the POST response (unexpected shape): give the
+          // firehose one poll interval, then stop — a manual refresh
+          // always reflects the server.
+          await new Promise((r2) => setTimeout(r2, 1500))
+          await loadThread(false)
+          break
+        }
+        if (Date.now() > deadline) break
+        await new Promise((r2) => setTimeout(r2, 1500))
+      }
+    } catch (e2) {
+      onError(e2 instanceof APIError ? e2.message : 'reply failed')
+    } finally {
+      // Unconditional: the seq guard here would strand posting=true
+      // if a loadThread bumped the counter mid-reply (stuck form).
+      setPosting(false)
+      postingRef.current = false
+    }
+  }
+
+  async function deleteReply(r: TopicMessage) {
+    if (deleting) return
+    setDeleting(r.uri)
+    try {
+      await deleteMessage(r.uri)
+      setDeletedHere((s) => new Set(s).add(r.uri))
+    } catch (e2) {
+      onError(e2 instanceof APIError ? e2.message : 'delete failed')
+    } finally {
+      setDeleting(null)
+    }
+  }
+
+  const me = currentDID()
+  const count = msg.replyCount ?? 0
+  return (
+    <div className="thread">
+      {count > 0 && (
+        <button type="button" className="thread-toggle" onClick={toggle} aria-expanded={expanded}>
+          {expanded ? 'hide' : `${count}`} {count === 1 ? 'reply' : 'replies'}
+        </button>
+      )}
+      {!replying && (
+        <button type="button" className="thread-toggle reply-action" onClick={() => setReplying(true)}>
+          reply
+        </button>
+      )}
+      {replying && (
+        <form className="thread-reply-form" onSubmit={submitReply}>
+          <textarea
+            placeholder={`reply to ${msg.authorName || '[deleted]'}…`}
+            value={replyContent}
+            onChange={(e) => setReplyContent(e.target.value)}
+            autoFocus
+          />
+          <button type="submit" disabled={posting || !replyContent.trim()}>
+            {posting ? 'posting…' : 'post reply'}
+          </button>
+          <button type="button" className="secondary" onClick={() => setReplying(false)} disabled={posting}>
+            cancel
+          </button>
+        </form>
+      )}
+      {expanded && loading && replies.length === 0 && <p className="hint">loading replies…</p>}
+      {expanded && loaded && replies.length === 0 && <p className="hint">no replies yet</p>}
+      {expanded && (
+        <ul className="thread-replies">
+          {replies.map((r) => {
+            const deleted = r.deleted || deletedHere.has(r.uri)
+            return (
+              <li
+                key={r.uri}
+                ref={r.uri === highlightUri ? highlighted : undefined}
+                className={`thread-reply${r.uri === highlightUri ? ' highlighted' : ''}`}
+              >
+                <BlockedCollapse blocked={r.authorBlocked}>
+                  <AuthorAvatar name={r.authorName} avatar={avatarMap[r.authorDid]} />
+                  <div>
+                    <AuthorName name={r.authorName} did={r.authorDid} onOpen={onOpenProfile} />
+                    <PostTime createdAt={r.createdAt} />
+                    {deleted ? <p className="deleted-post">[deleted]</p> : <p>{r.content}</p>}
+                  </div>
+                </BlockedCollapse>
+                {!deleted && me && (me === r.authorDid || canModerate) && (
+                  <button
+                    type="button"
+                    className="secondary msg-delete"
+                    disabled={deleting !== null}
+                    // The label mustn't name an author the collapse hides
+                    // (#68 R1 W36), nor read "by [deleted]".
+                    aria-label={r.authorBlocked || !r.authorName ? 'delete this reply' : `delete reply by ${r.authorName}`}
+                    onClick={() => void deleteReply(r)}
+                  >
+                    {deleting === r.uri ? 'deleting…' : 'delete'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {expanded && nextCursor && (
+        <button
+          type="button"
+          className="thread-toggle"
+          onClick={() => void loadThread(true)}
+          disabled={loading}
+          aria-busy={loading}
+        >
+          {loading ? 'loading…' : 'show more replies'}
+        </button>
+      )}
+    </div>
+  )
+}

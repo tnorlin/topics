@@ -1,0 +1,124 @@
+import type { MemberVisibility, Topic } from '../../types'
+import { ROLES } from '../../lib/topics'
+import { ModeratorsSection } from './ModeratorsSection'
+
+// The topic settings popup (member visibility), moved out of TopicsPage
+// (vibe-topics #152).
+export function SettingsDialog({
+  topic,
+  popupPos,
+  settingsVis,
+  setSettingsVis,
+  settingsBusy,
+  settingsError,
+  settingsLoaded,
+  settingsDialog,
+  subscribed,
+  onClose,
+  onViewMessages,
+  onSave,
+}: {
+  topic: Topic
+  popupPos: { x: number; y: number } | null
+  settingsVis: MemberVisibility
+  setSettingsVis: React.Dispatch<React.SetStateAction<MemberVisibility>>
+  settingsBusy: boolean
+  settingsError: string | null
+  settingsLoaded: boolean
+  settingsDialog: React.RefObject<HTMLDivElement>
+  subscribed: boolean
+  onClose: () => void
+  onViewMessages: (t: Topic) => void
+  onSave: (e: React.FormEvent) => void
+}) {
+  return (
+    <div
+      ref={settingsDialog}
+      tabIndex={-1}
+      className="topic-settings-popup"
+      style={popupPos ? { left: popupPos.x, top: popupPos.y } : undefined}
+      role="dialog"
+      aria-modal={false}
+      aria-label={`settings for ${topic.name}`}
+    >
+      <div className="panel-header">
+        <h2>topic settings — {topic.name}</h2>
+        <button className="secondary" onClick={onClose}>
+          close
+        </button>
+      </div>
+      {settingsError && <div className="message">{settingsError}</div>}
+      {!subscribed && (
+        <p className="hint">you are not subscribed to this topic</p>
+      )}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => {
+          onClose()
+          onViewMessages(topic)
+        }}
+      >
+        view messages
+      </button>
+      <ModeratorsSection topic={topic} />
+      <form className="settings-form" onSubmit={onSave}>
+        <h3>visibility</h3>
+        <p className="hint">choose who can see you as a member of this topic</p>
+        <div className="visibility">
+          <label>
+            <input
+              type="radio"
+              name="membervis"
+              checked={settingsVis.mode === 'everyone'}
+              onChange={() => setSettingsVis({ mode: 'everyone', roles: [] })}
+            />{' '}
+            everyone
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="membervis"
+              checked={settingsVis.mode === 'include'}
+              onChange={() => setSettingsVis({ mode: 'include', roles: settingsVis.roles.length ? settingsVis.roles : ['user'] })}
+            />{' '}
+            only visible to
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="membervis"
+              checked={settingsVis.mode === 'exclude'}
+              onChange={() => setSettingsVis({ mode: 'exclude', roles: settingsVis.roles.length ? settingsVis.roles : ['user'] })}
+            />{' '}
+            hidden from
+          </label>
+          {settingsVis.mode !== 'everyone' && (
+            <div className="roles">
+              {ROLES.map((r) => (
+                <label key={r}>
+                  <input
+                    type="checkbox"
+                    checked={settingsVis.roles.includes(r)}
+                    onChange={() =>
+                      setSettingsVis((v) => ({
+                        ...v,
+                        roles: v.roles.includes(r)
+                          ? v.roles.filter((x) => x !== r)
+                          : [...v.roles, r],
+                      }))
+                    }
+                  />{' '}
+                  {r}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="submit" disabled={settingsBusy || !settingsLoaded}>
+          {settingsBusy ? 'saving…' : 'save'}
+        </button>
+      </form>
+    </div>
+  )
+}

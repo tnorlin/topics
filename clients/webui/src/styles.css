@@ -1,0 +1,516 @@
+:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  color-scheme: light dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1115; color: #e6e9ef; }
+/* Keyboard focus never lands under the sticky "new posts" banner
+   (WCAG 2.4.11; #50 review R1 F2). */
+html { scroll-padding-top: 3.5rem; }
+.app { max-width: 640px; margin: 0 auto; padding: 1rem; }
+.header { display: flex; justify-content: space-between; align-items: center; }
+.header-right { display: flex; gap: 0.75rem; align-items: center; }
+h1 { font-size: 1.4rem; margin: 0.5rem 0; }
+h2 { font-size: 1rem; margin: 0.5rem 0; }
+input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0;
+  border-radius: 8px;
+  border: 1px solid #2a2f3a;
+  background: #161a22;
+  color: inherit;
+}
+button {
+  padding: 0.5rem 1rem;
+  margin: 0.25rem 0.25rem 0 0;
+  border-radius: 8px;
+  border: none;
+  background: #4c7dff;
+  color: white;
+  cursor: pointer;
+}
+button.secondary { background: #2a2f3a; }
+/* Danger zone (vibe-topics #79): the destructive action is visually
+   distinct and separated from the profile form. */
+.danger-zone { margin-top: 2rem; border-top: 1px solid #2a2f3a; padding-top: 1rem; }
+button.danger { background: #5b1f1f; border-color: #8a2f2f; }
+button.danger:disabled { opacity: 0.5; }
+button:hover { filter: brightness(1.1); }
+.create-form, .search { margin: 1rem 0; }
+.topics { list-style: none; padding: 0; margin: 0; }
+.topic {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+  border: 1px solid #2a2f3a;
+  border-radius: 10px;
+  background: #161a22;
+}
+.topic p { margin: 0.25rem 0 0; color: #9aa3b2; font-size: 0.9rem; }
+.count { margin-left: 0.75rem; color: #9aa3b2; font-size: 0.85rem; }
+.empty { color: #9aa3b2; padding: 1rem; text-align: center; }
+.message {
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+  border-radius: 8px;
+  background: #23324d;
+}
+.auth { max-width: 360px; margin: 12vh auto; padding: 0 1rem; }
+.auth form { display: flex; flex-direction: column; }
+.roles { display: flex; gap: 1rem; margin: 0.5rem 0; flex-wrap: wrap; }
+.roles label { display: flex; align-items: center; gap: 0.35rem; }
+.visibility { margin: 0.5rem 0; }
+.visibility label { display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 1rem; }
+.vis-note { color: #7ea0f0; font-size: 0.8rem; }
+.messages-panel { margin-top: 1.5rem; border: 1px solid #2a2f3a; border-radius: 10px; padding: 1rem; background: #161a22; }
+.panel-header { display: flex; justify-content: space-between; align-items: center; }
+/* Post lists aren't scroll boxes (vibe-topics #74). They used to be capped
+   at 320px with their own scrollbar, whatever the window size. Now the
+   window is the one scroll container, so a list runs to the bottom of the
+   browser at any height, and "show more" stays at its end. Popups
+   (.notif-popup, .topic-options, .topic-settings-popup) keep their caps. */
+.messages { list-style: none; padding: 0; margin: 0.5rem 0; }
+.msg { padding: 0.5rem 0; border-bottom: 1px solid #22262f; }
+.msg .author { font-weight: 600; color: #9fc1ff; }
+.msg p { margin: 0.15rem 0 0; }
+.message-form { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.topic-picker { position: relative; }
+.topic-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  background: #1c212b;
+  border: 1px solid #2a2f3a;
+  border-radius: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.topic-options button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: inherit;
+  padding: 0.4rem 0.6rem;
+  margin: 0;
+}
+.topic-options button:hover { background: #262c38; }
+.opt-desc { color: #9aa3b2; font-size: 0.85rem; }
+.topic-chosen { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0; }
+.small { padding: 0.15rem 0.5rem; font-size: 0.8rem; }
+textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0;
+  border-radius: 8px;
+  border: 1px solid #2a2f3a;
+  background: #161a22;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.tag-preview { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.25rem 0; }
+.tag-chip {
+  background: #23324d;
+  color: #9fc1ff;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+}
+.msg .subject { display: block; margin-top: 0.2rem; }
+.hint { color: #9aa3b2; font-size: 0.85rem; margin: 0.25rem 0; }
+.topic-ref { color: #7ea0f0; font-size: 0.85rem; }
+.sys-badge {
+  margin-left: 0.5rem;
+  background: #2a4a2f;
+  color: #7fd18a;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.72rem;
+}
+.rank-row { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.35rem; }
+.rank-row .arrow {
+  padding: 0.1rem 0.45rem;
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.rank-row .arrow:disabled { opacity: 0.35; cursor: default; }
+.layout { display: flex; gap: 1.25rem; margin-top: 0.5rem; }
+.sidebar {
+  min-width: 170px;
+  max-width: 220px;
+  flex-shrink: 0;
+  /* The window scrolls the posts, so the sidebar (search, topics) stays
+     put; its own scrollbar is for a long subscription list only (#50
+     review R1 F4). */
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: 100dvh;
+  overflow-y: auto;
+}
+.sidebar h3 { margin: 0.25rem 0 0.5rem; font-size: 0.85rem; color: #9aa3b2; }
+.sidebar-topics { list-style: none; padding: 0; margin: 0; }
+.sidebar-topics li { padding: 0.2rem 0; }
+.sidebar-topics a { color: #9fc1ff; text-decoration: none; }
+.sidebar-topics a:hover { text-decoration: underline; }
+.sidebar-topics .empty { text-align: left; padding: 0.2rem 0; font-size: 0.8rem; }
+.content { flex: 1; min-width: 0; }
+.new-posts {
+  width: 100%;
+  background: #234d2b;
+  color: #7fd18a;
+  margin-bottom: 0.75rem;
+}
+/* The "N new posts" banner stays on screen however far down the reader
+   is; "show more" (same class) stays at the end of its list (#50 review
+   R1 F2). */
+.new-posts:not(.show-more) { position: sticky; top: 0.5rem; z-index: 6; }
+.avatar-picker { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0; }
+.avatar-preview { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
+/* Profile page (vibe-topics #43): 160x160 avatar, distinct from the 48px
+   picker thumbnail; click opens the stored 400x400 source in a lightbox. */
+.avatar-profile-btn {
+  display: block; padding: 0; border: none; background: none;
+  cursor: zoom-in; border-radius: 50%; margin: 0.4rem 0;
+}
+.avatar-profile-btn:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+.avatar-profile { width: 160px; height: 160px; border-radius: 50%; object-fit: cover; display: block; }
+.avatar-lightbox {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+  display: flex; align-items: center; justify-content: center; z-index: 60;
+}
+.avatar-lightbox:focus-visible { outline: none; }
+.avatar-lightbox-close { position: absolute; top: 1rem; right: 1rem; }
+/* The stored avatar data-URL is already the 400x400 source. */
+.avatar-full { max-width: min(400px, 90vw); max-height: 90vh; border-radius: 8px; }
+/* Bio: plain text, newlines preserved, no markdown (vibe-topics #43). */
+.profile-bio { white-space: pre-wrap; overflow-wrap: break-word; margin: 0.5rem 0; }
+.composer-teaser {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 999px;
+  border: 1px solid #2a2f3a;
+  background: #161a22;
+  color: #9aa3b2;
+  font-style: italic;
+}
+.composer-popup {
+  border: 1px solid #2a2f3a;
+  border-radius: 10px;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+  background: #1c212b;
+}
+.composer-row { display: flex; gap: 0.5rem; align-items: center; position: relative; }
+.composer-row .spacer { flex: 1; }
+.composer-row .topic-picker { flex: 1; }
+.composer-row .topic-picker input { width: 100%; }
+
+
+
+.filter-bar { display: flex; align-items: center; gap: 0.75rem; }
+.filter-bar h2 { margin: 0.25rem 0; }
+.post-search { width: 100%; margin-bottom: 0.5rem; padding: 0.4rem 0.6rem; }
+.tag-link { text-decoration: none; cursor: pointer; }
+.tag-link:hover { filter: brightness(1.3); }
+.topic-ref { color: #7ea0f0; font-size: 0.85rem; }
+.post-time { margin-left: 0.5rem; color: #9aa3b2; font-size: 0.85rem; }
+.level-badge { background: #3b4252; }
+.invite-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
+.invite-row code { background: #2e3440; padding: 0.1rem 0.35rem; border-radius: 3px; }
+.join-form { margin-top: 0.75rem; }
+.settings-link { font-size: 0.8rem; color: #81a1c1; }
+.settings-panel .settings-form { padding: 0.75rem 0; }
+.settings-panel h3 { margin: 0.25rem 0; }
+.logo {
+  background: none;
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding: 0.15rem 0.4rem;
+  margin: 0;
+  cursor: pointer;
+}
+.handle-link {
+  background: none;
+  padding: 0.2rem 0.4rem;
+  color: #81a1c1;
+  cursor: pointer;
+}
+:root { --link-color: #4c7dff; }
+.mention-link { color: var(--link-color); }
+.handle-link.active { color: var(--link-color); }
+.nav-spacer { flex: 1; }
+.my-topics-link { text-decoration: none; }
+.my-topics-link h3 { margin: 0.25rem 0 0.5rem; font-size: 0.85rem; color: #9aa3b2; }
+.my-topics-link:hover h3 { color: var(--link-color); }
+.my-topics-link:focus-visible h3 { outline: 2px solid var(--link-color); outline-offset: 2px; }
+.profile-card-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center; z-index: 50;
+}
+.profile-card {
+  background: #2e3440; border-radius: 8px; padding: 1rem 1.25rem;
+  min-width: 280px; max-width: 400px;
+}
+/* Threads: inline reply affordances under a message */
+.thread { margin-top: 0.15rem; }
+.thread-toggle {
+  background: none; border: none; padding: 0.1rem 0.3rem; margin: 0 0.2rem 0 0;
+  color: #81a1c1; cursor: pointer; font-size: 0.8rem;
+}
+.thread-toggle:hover { color: #4c7dff; }
+.thread-toggle.reply-action { margin-left: 0.1rem; }
+.thread-reply-form { margin-top: 0.3rem; display: flex; flex-direction: column; gap: 0.3rem; }
+/* Deep-link target (vibe-topics #58): the post or reply a notification opened. */
+.msg.highlighted, .thread-reply.highlighted { outline: 2px solid var(--link-color); outline-offset: 2px; border-radius: 4px; }
+.post-page > button { margin-bottom: 0.5rem; }
+.deep-link-reply { margin: 0.5rem 0 0.5rem 1.5rem; padding: 0; list-style: none; }
+.notif-link { cursor: pointer; text-decoration: underline; color: inherit; background: none; border: none; padding: 0; font: inherit; }
+.thread-reply-form textarea { resize: vertical; min-height: 3rem; }
+.thread-reply-form button { align-self: flex-start; }
+.thread-replies {
+  list-style: none; padding: 0.25rem 0 0.25rem 0.75rem; margin: 0.25rem 0 0;
+  border-left: 2px solid #3b4252;
+}
+.thread-reply { display: flex; gap: 0.4rem; padding: 0.25rem 0; }
+.thread-reply p { margin: 0.1rem 0 0; }
+
+/* Author avatar thumbnails on messages */
+.avatar-thumb {
+  width: 1.4rem; height: 1.4rem; border-radius: 50%;
+  object-fit: cover; flex: none; vertical-align: middle;
+  background: #3b4252;
+}
+.avatar-thumb.placeholder {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.7rem; color: #d8dee9;
+}
+.avatar-thumb.deleted { color: #bf616a; }
+/* Tombstoned post (vibe-topics #91): the content is stripped server-side. */
+.deleted-post { color: #8a93a6; font-style: italic; }
+/* A post by someone the viewer blocked, collapsed (vibe-topics #161). */
+.blocked-post { color: #8a93a6; font-style: italic; margin: 0.25rem 0; }
+.msg-delete { margin-right: 0.5rem; }
+
+/* Reactions: reacted emojis (with counters) are always visible for all
+   users. The picker opens from the dedicated "+" chip — hover for
+   pointer users, click for touch (the React open state drives a
+   .picker-open class; pure CSS reveal is not enough on touch where
+   :hover/:focus-visible do not fire). Whole-post hover no longer gates
+   it, so the picker can never blanket the reply button below the bar.
+   The picker is positioned ABOVE the bar so it never covers the thread
+   controls under it.
+   The hidden state must also be click-through: pointer-events: none
+   while hidden (an opacity-0 box above the post content would
+   otherwise intercept clicks on the message text) and restored on
+   reveal. */
+.reaction-bar {
+  display: flex; gap: 0.25rem; margin-top: 0; position: relative;
+}
+.reaction-bar:has(> .reaction-chip:not(.picker)) { margin-top: 0.3rem; }
+.reaction-bar .reaction-picker {
+  position: absolute; left: 0; bottom: 100%; margin-bottom: 0.2rem;
+  display: inline-flex; gap: 0.25rem;
+  background: #2e3440; border: 1px solid #3b4252; border-radius: 6px;
+  padding: 0.15rem 0.3rem;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 5;
+}
+/* Reveal paths: (1) the chip was clicked (React state) — the picker
+   stays open while hovered or focused within it; (2) pointer users
+   hover the "+" chip directly (no click needed). All paths set both
+   opacity and pointer-events together — the two must never diverge. */
+.reaction-bar.picker-open .reaction-picker,
+.reaction-bar:has(.reaction-add:hover) .reaction-picker,
+.reaction-bar.picker-open:has(.reaction-picker:hover) .reaction-picker,
+.reaction-bar.picker-open:has(.reaction-picker:focus-within) .reaction-picker {
+  opacity: 1; pointer-events: auto;
+}
+.reaction-bar .reaction-add {
+  background: none; border: 1px dashed #4c566a; border-radius: 6px;
+  cursor: pointer; font-size: 0.8rem; line-height: 1;
+  padding: 0.15rem 0.4rem; margin: 0; color: #9aa3b2;
+}
+.reaction-bar .reaction-add:hover { color: #d8dee9; border-color: #8899ff; }
+.reaction-bar .reaction-chip {
+  background: none; border: none; cursor: pointer; font-size: 1rem;
+  padding: 0.1rem 0.3rem; margin: 0; display: inline-flex; align-items: center; gap: 0.25rem;
+}
+.reaction-bar .reaction-chip .reaction-count {
+  font-size: 0.75rem; color: #9aa3b2;
+}
+.reaction-bar .reaction-chip.mine .reaction-count { color: #4c7dff; font-weight: 600; }
+
+
+/* Topics editor: inline settings popup anchored to the clicked topic name */
+.topic-settings-popup {
+  position: fixed;
+  z-index: 40;
+  background: #2e3440;
+  border: 1px solid #3b4252;
+  border-radius: 8px;
+  padding: 0.75rem 1rem 1rem;
+  min-width: 300px;
+  max-width: 420px;
+  max-height: 70vh;
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.topic-settings-popup .settings-form { padding: 0.5rem 0 0; }
+
+/* Subtopic drill-down (issue #23). */
+.drilldown-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+.subtopic-link {
+  margin-left: 0.5rem;
+  font-size: 0.85rem;
+}
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+.field-label select {
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #2a2f3a;
+  background: #161a22;
+  color: inherit;
+}
+.link-button,
+button.subtopic-link {
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Profile navigation (issue #27): author names click through to a
+   full-page profile view; header settings dropdown. */
+button.author-link {
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; color: inherit; cursor: pointer; text-align: left;
+}
+button.author-link:hover { text-decoration: underline; }
+.settings-menu { position: relative; }
+.settings-dropdown {
+  position: absolute; right: 0; top: 100%; margin-top: 0.25rem;
+  display: flex; flex-direction: column; min-width: 9rem;
+  background: #2e3440; border: 1px solid #3b4252; border-radius: 8px;
+  padding: 0.25rem; z-index: 30;
+}
+.settings-dropdown button {
+  background: none; border: none; padding: 0.4rem 0.6rem; margin: 0;
+  font: inherit; color: inherit; cursor: pointer; text-align: left;
+  border-radius: 6px;
+}
+.settings-dropdown button:hover { background: #262c38; }
+/* The source link (vibe-topics #200): a menu item like the buttons, and a
+   quiet note under the sign-in and register forms. */
+.settings-dropdown a.settings-source {
+  padding: 0.4rem 0.6rem; color: inherit; text-decoration: none;
+  border-radius: 6px; font-size: 0.85em; opacity: 0.8;
+}
+.settings-dropdown a.settings-source:hover { background: #262c38; opacity: 1; }
+.source-note { margin-top: 1.5rem; font-size: 0.8em; opacity: 0.7; }
+.source-note a { color: inherit; }
+.view-profile { max-width: 32rem; margin: 0.5rem 0; padding: 1rem; }
+
+/* persona-first root view */
+.personas h2, .discovery h2 { margin: 1.5rem 0 0.25rem; }
+.persona-tiles { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; padding: 0; margin: 0.5rem 0 0; }
+.persona-tile button { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 0.35rem; text-align: left; padding: 0.9rem 1rem; background: #1a2029; border: 1px solid #262c38; border-radius: 10px; cursor: pointer; }
+.persona-tile button:hover { background: #202735; border-color: #3b4353; }
+.persona-tile span { color: #9aa3b2; font-size: 0.85rem; }
+.discovery { margin-top: 0.5rem; }
+.topic[draggable="true"] { cursor: grab; }
+.topic[draggable="true"]:active { cursor: grabbing; }
+.topic.drag-over { outline: 2px dashed #7ea0f0; outline-offset: 2px; }
+
+/* Notifications header affordance (vibe-topics #40): blue dot while
+   unreadCount > 0; anchored popup with the latest events. Anchoring
+   and dismissal mirror the settings menu. */
+.notif-menu { position: relative; }
+.notif-bell {
+  background: none; border: none; cursor: pointer;
+  font-size: 0.8rem; color: #81a1c1;
+  position: relative; padding: 0.2rem 0.4rem;
+}
+.notif-bell:hover { color: var(--link-color); }
+.notif-dot {
+  position: absolute; top: 0; right: 0;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #5e81ac;
+  border: 2px solid var(--bg-color, #161a22);
+}
+.notif-popup {
+  position: absolute; right: 0; top: 1.6rem;
+  min-width: 260px; max-width: 320px; max-height: 320px; overflow-y: auto;
+  background: #1b2029; border: 1px solid #2a2f3a; border-radius: 8px;
+  padding: 0.5rem; z-index: 20;
+}
+.notif-row {
+  display: flex; align-items: baseline; gap: 0.35rem;
+  padding: 0.35rem 0.25rem; border-bottom: 1px solid #22262f;
+  flex-wrap: wrap;
+}
+.notif-row:last-child { border-bottom: none; }
+.notif-text { color: #9aa3b2; font-size: 0.85rem; }
+.notif-row .post-time { margin-left: auto; }
+/* Visually hidden but available to assistive tech (live regions). */
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.hint-error { color: #e06c75; }
+.boost-ref { color: #9aa3b2; font-size: 0.85rem; }
+fieldset.visibility { border: 0; padding: 0; }
+fieldset.visibility legend { padding: 0; font-size: 0.85rem; opacity: 0.8; }
+/* Connections (vibe-topics #154): the profile button and mutuals, the
+   sidebar list with its requests badge, and the requests page. The
+   sidebar list grows with the sidebar, which already scrolls. */
+.connect-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0 0.5rem; flex-wrap: wrap; }
+.connect-status { color: #9aa3b2; font-size: 0.9rem; }
+.mutual-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0; }
+.mutual-avatars { display: inline-flex; gap: 0.15rem; }
+.sidebar-connections { margin-top: 1rem; }
+.sidebar-connections-head { display: flex; align-items: center; gap: 0.4rem; }
+.requests-badge {
+  min-width: 1.2rem; padding: 0 0.35rem; border-radius: 999px;
+  background: #5e81ac; color: #fff; font-size: 0.75rem; text-align: center;
+  text-decoration: none; line-height: 1.2rem;
+}
+.sidebar-people, .request-list { list-style: none; padding: 0; margin: 0; }
+.sidebar-people li { padding: 0.15rem 0; }
+.sidebar-people .empty { text-align: left; padding: 0.2rem 0; font-size: 0.8rem; }
+.person-link { display: flex; align-items: center; gap: 0.4rem; color: #9fc1ff; text-decoration: none; min-width: 0; }
+.person-link:hover .person-name { text-decoration: underline; }
+.person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-more-people { margin-top: 0.35rem; font-size: 0.8rem; padding: 0.15rem 0.5rem; }
+.request-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid #22262f; }
+.request-actions, .notif-actions { display: inline-flex; gap: 0.35rem; }
+.notif-actions button { font-size: 0.8rem; padding: 0.1rem 0.45rem; }
+.notif-answer { font-style: italic; }
