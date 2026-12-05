@@ -46,3 +46,7 @@ in this repository.
 
 To report a vulnerability, see [`SECURITY.md`](SECURITY.md). Please don't
 open a public issue for it.
+
+For what the infrastructure of a hosted instance can and cannot see —
+including what end-to-end encrypted direct messages protect — see
+[`TRUST.md`](TRUST.md).
