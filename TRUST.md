@@ -64,17 +64,23 @@ device and decrypted on the recipient's device (the web client bundles
   bundle could also display a fake safety number. Mitigation: every deployed
   web client release is published in `clients/webui/` of this repository and
   is byte-identical to a build of that source, so anyone can check what is
-  actually being served (vibe-topics #200).
+  actually being served (vibe-topics #200) — though that proves only what was
+  served to the person checking; a changed bundle served only to you would
+  not show up in someone else's check.
 
 Two account-level risks are worth stating plainly:
 
 - **Identity reset from a stolen session**: once none of your devices has
   been seen for 7 days, someone holding a stolen session can reset your DM
   identity. Your peers then see "safety number changed", and sending is
-  blocked until they accept the new key — so a silent takeover fails loudly.
-- **Device linking via QR**: anyone who sees the linking QR code can claim
-  the new device. Treat it like a password and only show it to the device
-  you are linking.
+  blocked until they accept the new key — a takeover via this path fails
+  loudly.
+- **Device linking via QR**: if someone has stolen your session *and* sees a
+  linking QR code within its 5 minutes, they can link their own device and
+  get your messaging identity: they can then read and send new DMs as you,
+  but not your history, which stays sealed under the recovery key. Your
+  other devices flag the newly added device; peers see no safety-number
+  change in this case. Only show the QR to the device you are linking.
 
 ## Reporting
 
