@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { APIError, api } from '../api'
 import type { MessageItemResponse, PostLink, TopicMessage } from '../types'
 import { pollReaction } from '../lib/reactions'
+import { pollVote } from '../lib/votes'
 import { MessageBody } from './MessageBody'
-import { ReactionBar } from './common'
+import { ReactionBar, VoteButton } from './common'
 import { ThreadBlock } from './ThreadBlock'
 
 type Fetched =
@@ -71,7 +72,7 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
   // awaitReaction it polls until the index reflects the toggle (vibe-topics
   // #177): the write lands one firehose hop after the PUT returned, so a
   // single fetch can show the stale chip until a full reload.
-  async function load(blank: boolean, awaitReaction?: { uri: string; emoji: string }) {
+  async function load(blank: boolean, awaitReaction?: { uri: string; emoji: string }, awaitVote?: { uri: string; voted: boolean }) {
     const mine = ++seq.current
     if (blank) {
       setAnchor(null)
@@ -89,6 +90,8 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
     let page: LinkPage
     if (awaitReaction) {
       page = await pollReaction(fetchPage, awaitReaction.uri, awaitReaction.emoji)
+    } else if (awaitVote) {
+      page = await pollVote(fetchPage, awaitVote.uri, awaitVote.voted)
     } else {
       page = await fetchPage()
     }
@@ -121,11 +124,15 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
     return (
       <li className="msg highlighted">
         <MessageBody msg={msg} avatar={avatars[msg.authorDid]} onOpenProfile={onOpenProfile} onNotFound={setMessage} />
-        <ReactionBar
-          msg={msg}
-          onToggled={(next) => void load(false, { uri: msg.uri, emoji: next })}
-          onError={setMessage}
-        />
+        {!msg.deleted && msg.inNews ? (
+          <VoteButton msg={msg} onToggled={(voted) => void load(false, undefined, { uri: msg.uri, voted })} onError={setMessage} />
+        ) : !msg.deleted ? (
+          <ReactionBar
+            msg={msg}
+            onToggled={(next) => void load(false, { uri: msg.uri, emoji: next })}
+            onError={setMessage}
+          />
+        ) : null}
       </li>
     )
   }
@@ -148,11 +155,15 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
         <ul className="messages">
           <li className={`msg${isReply ? '' : ' highlighted'}`}>
             <MessageBody msg={anchorMsg} avatar={avatars[anchorMsg.authorDid]} onOpenProfile={onOpenProfile} onNotFound={setMessage} />
-            <ReactionBar
-              msg={anchorMsg}
-              onToggled={(next) => void load(false, { uri: anchorMsg.uri, emoji: next })}
-              onError={setMessage}
-            />
+            {!anchorMsg.deleted && anchorMsg.inNews ? (
+              <VoteButton msg={anchorMsg} onToggled={(voted) => void load(false, undefined, { uri: anchorMsg.uri, voted })} onError={setMessage} />
+            ) : !anchorMsg.deleted ? (
+              <ReactionBar
+                msg={anchorMsg}
+                onToggled={(next) => void load(false, { uri: anchorMsg.uri, emoji: next })}
+                onError={setMessage}
+              />
+            ) : null}
             {targetMsg && <ul className="messages deep-link-reply">{targetCard(targetMsg)}</ul>}
             <ThreadBlock
               msg={anchorMsg}

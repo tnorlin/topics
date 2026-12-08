@@ -30,12 +30,15 @@ const { api, currentDID, getToken, logout, setSession } = await import('./api')
 const moduleChannel = MockBC.instances.find((i) => i.name === 'vibe:auth')
 if (!moduleChannel) throw new Error('module channel not created at import')
 
-function jsonRes(status: number, body: unknown): Response {
+function jsonRes(status: number, body: unknown, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
   })
 }
+
+// /api/v1/* 401s carry no WWW-Authenticate (no requireSession on that
+// route — topic-service's 401 is a plain token failure, #147 R3 B1).
 
 function channel(): MockBC {
   const c = MockBC.instances.find((i) => i.name === 'vibe:auth')

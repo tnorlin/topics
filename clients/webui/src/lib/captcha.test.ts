@@ -50,7 +50,9 @@ describe('captchaProof', () => {
   it("surfaces the BFF's handle error before any work", async () => {
     respond(400, { error: 'BadRequest', message: 'handle must be at least 3 characters' })
     const solver = vi.fn()
-    await expect(captchaProof('x', solver)).rejects.toEqual(new APIError(400, 'handle must be at least 3 characters', 'BadRequest'))
+    await expect(captchaProof('x', solver)).rejects.toEqual(
+      new APIError(400, 'handle must be at least 3 characters', 'BadRequest', { error: 'BadRequest', message: 'handle must be at least 3 characters' }),
+    )
     expect(solver).not.toHaveBeenCalled()
   })
 

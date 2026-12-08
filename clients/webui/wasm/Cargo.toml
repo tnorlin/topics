@@ -1,0 +1,46 @@
+# The webui's end-to-end encrypted DM bridge (vibe-topics #155, design §5):
+# libsignal's Rust protocol crate, compiled to WebAssembly with
+# wasm-bindgen. Built by scripts/build-wasm.sh, which pins everything that
+# affects the output, so the published source rebuilds the exact module
+# the webui ships (vibe-topics #200).
+[package]
+name = "dm_bridge"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+rust-version = "1.98"
+
+[lib]
+# cdylib for the WebAssembly module, rlib for the native unit tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pinned to the release whose test vectors the PDS checks against
+# (topics-pds internal/dm/testdata). Updating it is a reviewed PR.
+libsignal-protocol = { git = "https://github.com/signalapp/libsignal", tag = "v0.108.7" }
+# Exact: the generated JS glue must match the wasm-bindgen CLI version
+# scripts/build-wasm.sh installs.
+wasm-bindgen = "=0.2.126"
+async-trait = "0.1"
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+rand = "0.9.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+uuid = { version = "1", features = ["v5"] }
+
+# Browser randomness (crypto.getRandomValues) for every getrandom version
+# libsignal's tree uses.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+hex = "0.4"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

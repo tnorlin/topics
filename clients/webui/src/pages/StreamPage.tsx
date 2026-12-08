@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
 import { MessageBody } from '../components/MessageBody'
-import { ReactionBar, parseAPITime } from '../components/common'
+import { ReactionBar, VoteButton, parseAPITime } from '../components/common'
 import { ThreadBlock } from '../components/ThreadBlock'
 import { StreamComposer } from '../components/StreamComposer'
 import { useLocation, useNavigate } from '../lib/router'
 import { pollReaction } from '../lib/reactions'
+import { pollVote } from '../lib/votes'
 import { subscribedTopicUri } from '../lib/topics'
 
 export interface StreamFilter {
@@ -131,7 +132,7 @@ export function StreamPage({
   }, [load])
 
   const [optimistic, setOptimistic] = useState<TopicMessage[]>([])
-  const refresh = useCallback(async (awaitUri?: string, awaitReaction?: { uri: string; emoji: string }) => {
+  const refresh = useCallback(async (awaitUri?: string, awaitReaction?: { uri: string; emoji: string }, awaitVote?: { uri: string; voted: boolean }) => {
     const seq = ++refreshSeq.current
     const fetchPosts = async () => {
       const res = await api<AuthorAvatars>(streamPath(50, null, await filterTopicUri()))
@@ -157,6 +158,10 @@ export function StreamPage({
       // full reload.
       if (awaitReaction) {
         page = await pollReaction(fetchPosts, awaitReaction.uri, awaitReaction.emoji, { firstPage: page })
+      }
+      // Same hop for votes (vibe-topics #168, R2-1).
+      if (awaitVote) {
+        page = await pollVote(fetchPosts, awaitVote.uri, awaitVote.voted, { firstPage: page })
       }
       // Only the latest refresh commits — an overlapping older poll must
       // not repaint a page from before a newer toggle settled (R1 F1).
@@ -279,11 +284,15 @@ export function StreamPage({
                 delete
               </button>
             )}
-            <ReactionBar
-              msg={m}
-              onToggled={(next) => void refresh(undefined, { uri: m.uri, emoji: next })}
-              onError={setMessage}
-            />
+            {m.inNews ? (
+              <VoteButton msg={m} onToggled={(voted) => void refresh(undefined, undefined, { uri: m.uri, voted })} onError={setMessage} />
+            ) : (
+              <ReactionBar
+                msg={m}
+                onToggled={(next) => void refresh(undefined, { uri: m.uri, emoji: next })}
+                onError={setMessage}
+              />
+            )}
             <ThreadBlock
               msg={m}
               avatars={authorAvatars}

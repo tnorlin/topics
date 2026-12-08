@@ -12,7 +12,9 @@ vi.mock('./api', async (orig) => {
     currentHandle: () => 'me.topics.test',
     currentDID: () => 'did:plc:me',
     api: vi.fn(async (path: string) =>
-      path.startsWith('/api/v1/profiles')
+      path === '/api/auth/instance'
+        ? { notice: '' } // #148: no instance notice in tests
+        : path.startsWith('/api/v1/profiles')
         ? { profile: { did: 'did:plc:me', handle: 'me.topics.test', displayName: 'me', roles: [] } }
         : path.startsWith('/api/v1/subscriptions')
           ? { subscriptions: [{ topic: { uri: 'at://did:plc:x/app.vibe.topic/golang', name: 'golang' } }] }
@@ -88,12 +90,16 @@ describe('delete account (danger zone)', () => {
 
     fireEvent.change(await findByPlaceholderText('@me.topics.test'), { target: { value: 'me.topics.test' } })
     expect((confirm as HTMLButtonElement).disabled).toBe(false)
-    const callsBefore = apiMock.mock.calls.length
+    // Count only deleteAccount calls: after sign-out the login page mounts
+    // and fetches the instance notice (#148), which is a different call.
+    const deleteCalls = () =>
+      apiMock.mock.calls.filter(([p]) => p === '/xrpc/com.atproto.server.deleteAccount').length
+    const before = deleteCalls()
     fireEvent.click(confirm)
     await waitFor(() => {
       expect(apiMock).toHaveBeenCalledWith('/xrpc/com.atproto.server.deleteAccount', { method: 'DELETE' })
     })
-    expect(apiMock.mock.calls.length).toBe(callsBefore + 1)
+    expect(deleteCalls()).toBe(before + 1)
     // Signed out: back on the login page.
     await waitFor(() => expect(container.querySelector('.handle-link')).toBeNull())
   })

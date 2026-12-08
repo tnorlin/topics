@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { REACTION_EMOJIS } from '../lib/topics'
-import { api, APIError } from '../api'
+import { api, APIError, currentDID } from '../api'
 import type { TopicMessage } from '../types'
 import { SOURCE_URL, WEBUI_VERSION } from '../lib/source'
+import { TRUST_URL, useInstanceNotice } from '../lib/instance'
 
 
 // PirateSkull is the placeholder avatar for removed accounts.
@@ -150,6 +151,60 @@ export function ReactionBar({
   )
 }
 
+// VoteButton is the upvote control for news posts and thread comments
+// (vibe-topics #168): one vote per user per post, retractable. Shows the
+// raw point count. onToggled receives the new vote state so callers can
+// re-fetch and poll until the index reflects it.
+export function VoteButton({
+  msg,
+  onToggled,
+  onError,
+}: {
+  msg: TopicMessage
+  onToggled: (voted: boolean) => void
+  onError: (m: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  async function toggle() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const next = !msg.myVote
+      await api('/api/v1/votes', {
+        method: 'PUT',
+        body: JSON.stringify({ messageUri: msg.uri, upvote: next }),
+      })
+      onToggled(next)
+    } catch (e) {
+      onError(e instanceof APIError ? e.message : 'could not save vote')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const points = msg.points || 0
+  const mine = !!msg.myVote
+  // A user can't vote on their own post (vibe-topics #168): show the
+  // count read-only, no button.
+  if (msg.authorDid === currentDID()) {
+    return points > 0 ? <span className="vote-count-readonly">{points}</span> : null
+  }
+  return (
+    <button
+      type="button"
+      className={`vote-button${mine ? ' mine' : ''}`}
+      onClick={() => void toggle()}
+      disabled={busy}
+      aria-pressed={mine}
+      title={mine ? 'click to retract your upvote' : 'upvote'}
+    >
+      <svg viewBox="0 0 24 24" className="vote-arrow" aria-hidden="true">
+        <path fill="currentColor" d="M12 4l7 8h-4v8h-6v-8H5z" />
+      </svg>
+      {points > 0 && <span className="vote-count">{points}</span>}
+    </button>
+  )
+}
+
 // AuthorName renders a message author as a clickable name that opens
 // the author's profile page. Deleted authors (no DID) render as static
 // text — there is no profile to visit.
@@ -266,6 +321,26 @@ export async function lookupProfileByHandle(handle: string, onNotFound?: (msg: s
   } catch {
     if (onNotFound) onNotFound(`user @${handle} not found`)
   }
+}
+
+// InstanceNotice is the per-instance trust-model notice (vibe-topics #148),
+// shown on the auth pages and the password-change form when the instance
+// sets INSTANCE_NOTICE. The notice text is rendered as text (never markup),
+// with a link to the full explanation in the public repo. Renders nothing
+// while loading or when the instance has no notice. role="note", not
+// "alert": a fixed notice should not be announced as a live region on every
+// page mount (#90 review R1 nit).
+export function InstanceNotice() {
+  const notice = useInstanceNotice()
+  if (!notice) return null
+  return (
+    <div className="instance-notice" role="note">
+      {notice}{' '}
+      <a href={TRUST_URL} target="_blank" rel="noopener noreferrer">
+        full explanation
+      </a>
+    </div>
+  )
 }
 
 // SourceLink points at the published source of the running webui release

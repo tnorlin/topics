@@ -244,9 +244,14 @@ export function TopicsPage({
           deleteBusy={panel.deleteBusy}
           moderators={panel.moderators}
           onDeleteMessage={(m) => void panel.handleDeleteMessage(m)}
-          onReload={(m, next) =>
-            panel.openTopic && void panel.openTopicMessages(panel.openTopic, { uri: m.uri, emoji: next })
-          }
+          onReload={(m, next) => {
+            if (!panel.openTopic) return
+            if (typeof next === 'object' && next !== null && 'voted' in next) {
+              void panel.openTopicMessages(panel.openTopic, undefined, { uri: m.uri, voted: next.voted })
+            } else {
+              void panel.openTopicMessages(panel.openTopic, { uri: m.uri, emoji: (next as string) || '' })
+            }
+          }}
           nextCursor={panel.nextCursor}
           moreBusy={panel.moreBusy}
           onShowMore={() => void panel.showMoreMessages()}

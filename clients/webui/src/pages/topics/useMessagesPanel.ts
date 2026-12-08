@@ -3,6 +3,7 @@ import { APIError, api, deleteMessage } from '../../api'
 import type { AuthorAvatars, Topic, TopicMessage } from '../../types'
 import { extractHashtags } from '../../lib/topics'
 import { pollReaction } from '../../lib/reactions'
+import { pollVote } from '../../lib/votes'
 
 // The open-topic messages panel state (vibe-topics #152: grouped out of
 // TopicsPage): which topic is open, its messages and pagination, the
@@ -40,7 +41,7 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
   // is only taken when it matches.
   const loadedTopicUri = useRef('')
 
-  async function openTopicMessages(topic: Topic, awaitReaction?: { uri: string; emoji: string }) {
+  async function openTopicMessages(topic: Topic, awaitReaction?: { uri: string; emoji: string }, awaitVote?: { uri: string; voted: boolean }) {
     const sameTopic = topic.uri === openTopic?.uri
     // Merge only when a page of THIS topic actually committed (W35).
     const canMerge = sameTopic && loadedTopicUri.current === topic.uri
@@ -100,6 +101,24 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
           })
           try {
             patch = (await pollReaction(fetchItem, awaitReaction.uri, awaitReaction.emoji)).messages?.[0] ?? null
+          } catch {
+            patch = null
+          }
+        }
+        if (seq !== messagesSeq.current) return
+      }
+      // Same hop for votes (vibe-topics #168, R2-1).
+      if (awaitVote) {
+        if ((res.messages || []).some((m) => m.uri === awaitVote.uri)) {
+          res = await pollVote(fetchPage, awaitVote.uri, awaitVote.voted, { firstPage: res })
+        } else {
+          const fetchItem = async () => ({
+            messages: [
+              (await api<{ message: TopicMessage }>(`/api/v1/messages/item?uri=${encodeURIComponent(awaitVote.uri)}`)).message,
+            ],
+          })
+          try {
+            patch = (await pollVote(fetchItem, awaitVote.uri, awaitVote.voted)).messages?.[0] ?? null
           } catch {
             patch = null
           }

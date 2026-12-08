@@ -19,6 +19,7 @@ import {
 } from '../api'
 import type { Profile } from '../types'
 import { CaptchaError, captchaProof, proofRefused, workerSolver } from '../lib/captcha'
+import { passkeyLogin } from '../lib/passkey'
 import { rolesFromWire } from '../lib/topics'
 
 // AuthProvider/useAuth (vibe-topics #152): the auth state, session refresh
@@ -38,9 +39,32 @@ interface AuthCtx {
   message: string | null
   setMessage: (m: string | null) => void
   login: (handle: string, password: string) => Promise<void>
-  register: (handle: string, password: string, email: string) => Promise<boolean>
+  // Passkey login (vibe-topics #147): discoverable credentials, no username.
+  // Same session as password login; the refresh token is in the BFF cookie.
+  loginWithPasskey: () => Promise<void>
+  // noticeAcknowledgedAt (vibe-topics #148): set when the user ticked the
+  // instance-notice checkbox; the PDS stores its own receive time (#145).
+  // message (vibe-topics #145) is the optional note to the instance owner.
+  // Returns 'ok' when a session was created, 'pending' when the instance
+  // requires owner approval (no session then), 'error' otherwise.
+  register: (
+    handle: string,
+    password: string,
+    email: string,
+    noticeAcknowledgedAt?: string,
+    message?: string,
+  ) => Promise<'ok' | 'pending' | 'error'>
   cancelRegister: () => void
   logout: () => void
+}
+
+// accountStatusMessage maps the PDS's account-status error kinds
+// (vibe-topics #145) to the line the login pages show. Without this the
+// raw "account is not active" would reach the user.
+function accountStatusMessage(code: string | undefined): string | null {
+  if (code === 'AccountPending') return 'this account is waiting for the instance owner’s approval'
+  if (code === 'AccountRejected') return 'this account was rejected by the instance owner'
+  return null
 }
 
 const Ctx = createContext<AuthCtx | null>(null)
@@ -118,39 +142,81 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileLoaded(false)
       setMessage(null)
     } catch (e) {
-      setMessage(e instanceof APIError ? e.message : 'login failed')
+      const statusMsg = e instanceof APIError ? accountStatusMessage(e.code) : null
+      setMessage(statusMsg ?? (e instanceof APIError ? e.message : 'login failed'))
     }
   }, [])
 
-  const register = useCallback(async (handle: string, password: string, email: string): Promise<boolean> => {
-    registerAbort.current?.abort()
-    const ctl = new AbortController()
-    registerAbort.current = ctl
-    let proof: string | null = null
+  const loginWithPasskey = useCallback(async () => {
     try {
-      // Proof of work first (vibe-topics #72); null when the BFF has it off.
-      proof = await captchaProof(handle, workerSolver, ctl.signal)
-      const res = await api<{ did: string; handle: string; accessJwt: string; access_token?: string }>(
-        '/api/auth/register',
-        {
-          method: 'POST',
-          body: JSON.stringify({ handle, password, email }),
-          headers: proof ? { 'X-Captcha': proof } : undefined,
-        },
-      )
-      const token = res.accessJwt || res.access_token || ''
-      setSession({ did: res.did, handle: res.handle, token })
+      const res = await passkeyLogin()
+      setSession({ did: res.did, handle: res.handle, token: res.accessJwt })
       setAuth({ handle: res.handle, did: res.did })
       setProfileLoaded(false)
       setMessage(null)
-      return true
     } catch (e) {
-      if (ctl.signal.aborted) return false
-      if (proofRefused(e, proof)) setMessage("couldn't load the verification step, please reload the page")
-      else setMessage(e instanceof APIError || e instanceof CaptchaError ? e.message : 'register failed')
-      return false
+      if (e instanceof DOMException && e.name === 'NotAllowedError') {
+        // The user cancelled the browser prompt (or activation lapsed):
+        // a quiet cancel, not a failure (#91 R1 n3).
+        setMessage(null)
+      } else if (e instanceof APIError && e.status === 404) {
+        setMessage('passkeys are off on this instance')
+      } else {
+        const statusMsg = e instanceof APIError ? accountStatusMessage(e.code) : null
+        setMessage(statusMsg ?? (e instanceof APIError ? e.message : 'passkey login failed'))
+      }
     }
   }, [])
+
+  const register = useCallback(
+    async (
+      handle: string,
+      password: string,
+      email: string,
+      noticeAcknowledgedAt?: string,
+      message?: string,
+    ): Promise<'ok' | 'pending' | 'error'> => {
+      registerAbort.current?.abort()
+      const ctl = new AbortController()
+      registerAbort.current = ctl
+      let proof: string | null = null
+      try {
+        // Proof of work first (vibe-topics #72); null when the BFF has it off.
+        proof = await captchaProof(handle, workerSolver, ctl.signal)
+        const res = await api<{ did: string; handle: string; status?: string; accessJwt?: string; access_token?: string }>(
+          '/api/auth/register',
+          {
+            // noticeAcknowledgedAt is client-clock proof of acknowledgement
+            // only; the PDS stores its own receive time, not this
+            // client-supplied timestamp (#90 review R1 m2). message is the
+            // optional plain-text note to the owner (#145, max 500 chars,
+            // enforced server-side too).
+            method: 'POST',
+            body: JSON.stringify({ handle, password, email, noticeAcknowledgedAt, message }),
+            headers: proof ? { 'X-Captcha': proof } : undefined,
+          },
+        )
+        // Approval mode (vibe-topics #145): a pending registration returns
+        // NO token — the account can't be used until an approver accepts.
+        if (res.status === 'pending' || (!res.accessJwt && !res.access_token)) {
+          setMessage('account created — it can log in once the instance owner approves it')
+          return 'pending'
+        }
+        const token = res.accessJwt || res.access_token || ''
+        setSession({ did: res.did, handle: res.handle, token })
+        setAuth({ handle: res.handle, did: res.did })
+        setProfileLoaded(false)
+        setMessage(null)
+        return 'ok'
+      } catch (e) {
+        if (ctl.signal.aborted) return 'error'
+        if (proofRefused(e, proof)) setMessage("couldn't load the verification step, please reload the page")
+        else setMessage(e instanceof APIError || e instanceof CaptchaError ? e.message : 'register failed')
+        return 'error'
+      }
+    },
+    [],
+  )
 
   const cancelRegister = useCallback(() => {
     registerAbort.current?.abort()
@@ -174,6 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     message,
     setMessage,
     login,
+    loginWithPasskey,
     register,
     cancelRegister,
     logout: handleLogout,

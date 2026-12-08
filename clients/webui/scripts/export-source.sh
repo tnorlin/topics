@@ -27,9 +27,16 @@ scan() {
     bad=1
   fi
   # grep -I skips binary files, so the scan can't see into them: refuse
-  # them until a release needs one, and then allow it here by name.
+  # them, except those allowed here by path. Each allowed one must be
+  # rebuilt from published source and checked byte for byte elsewhere.
+  # - src/dm/wasm/dm_bridge_bg.wasm: the DM bridge, built from wasm/ by
+  #   scripts/build-wasm.sh, whose --check CI and publish-source run.
+  local allowed='src/dm/wasm/dm_bridge_bg.wasm'
   local binary
-  binary=$(comm -23 <(find "$dir" -type f -size +0 | sort) <(grep -rlI '' "$dir" | sort))
+  binary=$(comm -23 <(find "$dir" -type f -size +0 | sort) <(grep -rlI '' "$dir" | sort) |
+    while IFS= read -r f; do
+      case " $allowed " in *" ${f#"$dir"/} "*) ;; *) echo "$f" ;; esac
+    done)
   if [ -n "$binary" ]; then
     echo "$binary" >&2
     echo "export-source: the binary files above can't be scanned" >&2

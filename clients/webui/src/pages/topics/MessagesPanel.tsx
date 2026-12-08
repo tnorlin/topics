@@ -1,6 +1,6 @@
 import { currentDID } from '../../api'
 import type { Topic, TopicMessage } from '../../types'
-import { AuthorAvatar, AuthorName, PanelModal, PostTime, ReactionBar } from '../../components/common'
+import { AuthorAvatar, AuthorName, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
 import { ThreadBlock } from '../../components/ThreadBlock'
 import { BlockedCollapse } from '../../components/MessageBody'
 
@@ -48,9 +48,10 @@ export function MessagesPanel({
   // can delete any post (vibe-topics #87, #174).
   moderators: string[]
   onDeleteMessage: (m: TopicMessage) => void
-  // onReload re-fetches the panel after a reaction toggle, polling until
-  // the toggled post reflects it (vibe-topics #177).
-  onReload: (m: TopicMessage, nextEmoji: string) => void
+  // onReload re-fetches the panel after a reaction/vote toggle, polling
+  // until the toggled post reflects it (vibe-topics #177, #168). The
+  // second arg is the reaction emoji ('' = removed) or a vote marker.
+  onReload: (m: TopicMessage, next?: string | { voted: boolean }) => void
   nextCursor: string | null
   moreBusy: boolean
   onShowMore: () => void
@@ -115,7 +116,11 @@ export function MessagesPanel({
                 delete
               </button>
             )}
-            <ReactionBar msg={m} onToggled={(next) => onReload(m, next)} onError={setMessage} />
+            {m.inNews ? (
+              <VoteButton msg={m} onToggled={(voted) => onReload(m, { voted })} onError={setMessage} />
+            ) : (
+              <ReactionBar msg={m} onToggled={(next) => onReload(m, next)} onError={setMessage} />
+            )}
             <ThreadBlock
               msg={m}
               avatars={authorAvatars}

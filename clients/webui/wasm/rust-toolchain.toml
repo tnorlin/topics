@@ -1,0 +1,6 @@
+# libsignal v0.108.7's own toolchain (its rust-toolchain file). Changing it
+# changes the module's bytes: a reviewed PR, like a libsignal update.
+[toolchain]
+channel = "1.98.1"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

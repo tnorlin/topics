@@ -61,6 +61,24 @@ describe('scripts/export-source.sh --scan (vibe-topics #200)', () => {
     expect(r.stderr).toContain(file)
   })
 
+  // The DM bridge module is allowed by its exact path, and nothing else
+  // (vibe-topics #155): it's rebuilt and compared by scripts/build-wasm.sh.
+  it('allows the DM bridge module, and only at its path', () => {
+    const wasm = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    const ok = tree()
+    mkdirSync(join(ok, 'src/dm/wasm'), { recursive: true })
+    writeFileSync(join(ok, 'src/dm/wasm/dm_bridge_bg.wasm'), wasm)
+    expect(run('--scan', ok).status, run('--scan', ok).stderr).toBe(0)
+    for (const elsewhere of ['dm_bridge_bg.wasm', 'src/dm/wasm/other.wasm', 'x/src/dm/wasm/dm_bridge_bg.wasm']) {
+      const dir = tree()
+      mkdirSync(join(dir, elsewhere, '..'), { recursive: true })
+      writeFileSync(join(dir, elsewhere), wasm)
+      const r = run('--scan', dir)
+      expect(r.status, elsewhere).toBe(1)
+      expect(r.stderr).toContain(elsewhere)
+    }
+  })
+
   // The scan can't read into binaries (#74 R1 W3), so it refuses them.
   it('refuses a binary file', () => {
     const dir = tree()

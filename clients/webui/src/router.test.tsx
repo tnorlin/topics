@@ -129,7 +129,9 @@ describe('App routes (deep-link render)', () => {
   it('a malformed % sequence falls through to the stream instead of blanking the app (W14)', async () => {
     const { container } = await renderAt('/u/%E0%A4%A')
     await waitFor(() => expect(container.querySelector('.my-topics-link')).not.toBeNull())
-    expect(window.location.pathname).toBe('/')
+    // Navigate redirects in an effect, after the shell renders: wait for
+    // the path too, not only the sidebar (a flake under load).
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
   })
 
   it('loads /u/:handle as the profile page (deep link)', async () => {
@@ -148,7 +150,9 @@ describe('App routes (deep-link render)', () => {
   it('redirects an unknown path to /', async () => {
     const { container } = await renderAt('/no-such-page')
     await waitFor(() => expect(container.querySelector('.my-topics-link')).not.toBeNull())
-    expect(window.location.pathname).toBe('/')
+    // Navigate redirects in an effect, after the shell renders: wait for
+    // the path too, not only the sidebar (a flake under load).
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
   })
 })
 

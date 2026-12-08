@@ -142,6 +142,18 @@ export function listConnected(limit: number, cursor?: string): Promise<PersonPag
   return fill((c) => connectedPage(limit, c), cursor)
 }
 
+// listContacts pages every contact, in any circle: the DM rule (topics-api
+// e2ee-dm-design §4) is a contact with any shared role, so a sealed
+// sender can be any of them (#78 R1 U3).
+export async function listContacts(limit: number, cursor?: string): Promise<PersonPage> {
+  const res = await api<{
+    contacts?: { did: string; name?: string }[]
+    cursor?: string
+    avatars?: Record<string, string>
+  }>(`/api/v1/contacts?${pageQuery(limit, cursor)}`)
+  return { people: withAvatars(res.contacts, res.avatars), cursor: res.cursor ?? '' }
+}
+
 async function connectedPage(limit: number, cursor?: string): Promise<PersonPage> {
   const res = await api<{
     contacts?: { did: string; name?: string; roles?: string[] }[]

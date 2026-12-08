@@ -3,13 +3,16 @@
 // W48/W49/W51).
 //
 // Runs `npm audit --audit-level=high --json` and exits 1 on any remaining
-// high/critical finding, except advisories in ALLOWLIST below. The single
-// entry, picomatch GHSA-fc5q-39xc-vjpf, has no patched release
-// (first_patched_version=null, affects <=4.0.7) and only reaches dev tooling
-// (vite/vitest/tinyglobby/fdir/typescript-eslint), never runtime code.
-// minimatch GHSA-g3hv-75wg-m249 is deliberately NOT allowlisted: it is fixed
-// in minimatch 11.0.1, reached via eslint 10.15.0 + typescript-eslint 8.73.0
-// (W49). Remove an entry when a patched release exists.
+// high/critical finding, except advisories in ALLOWLIST below. ALLOWLIST is
+// for advisories with NO patched release that only reach dev tooling, never
+// runtime code — npm's audit data has no patched-version field, and an upper
+// bound like `<7.1.0` in vulnerable_versions already means a fix exists, so
+// confirm at https://github.com/advisories/<GHSA> before adding an entry
+// (webui#85 R1 A1 / R2 A3). The previous entry, picomatch
+// GHSA-fc5q-39xc-vjpf (#190), was removed when the advisory was withdrawn on
+// 2026-11-18 (R1 A2). minimatch GHSA-g3hv-75wg-m249 is deliberately NOT
+// allowlisted: it is fixed in minimatch 11.0.1, reached via eslint 10.15.0 +
+// typescript-eslint 8.73.0 (W49). Remove an entry when a patched release exists.
 //
 // Each allowlist entry carries `until`, a re-check date; the gate fails once
 // it has passed (W51). The gate fails closed (exit 2) on any npm error,
@@ -24,15 +27,9 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 // GHSA id -> { reason, until }. `until` is the re-check date: the gate fails
-// from the day after it (vibe-topics #190).
-export const ALLOWLIST = {
-  'GHSA-fc5q-39xc-vjpf': {
-    reason:
-      'picomatch ReDoS via single-branch repeated extglobs; no patched release ' +
-      '(first_patched_version=null, affects <=4.0.7); dev-tool chains only (vibe-topics #190)',
-    until: '2026-12-17',
-  },
-}
+// from the day after it (vibe-topics #190). Currently empty — see the header:
+// every previous entry was either fixed by a bump or withdrawn.
+export const ALLOWLIST = {}
 
 const SEV = { critical: 3, high: 2, moderate: 1, low: 0, info: 0 }
 
@@ -72,7 +69,7 @@ export function partition(vulns, allowlist = ALLOWLIST) {
 // allowlist entries past their `until` date, then partition. Returns
 // { code: 0|1|2, message, failing?, allowlisted? } — 0 pass, 1 high/critical
 // findings remain, 2 the gate could not evaluate (fail closed).
-export function evaluate(doc, now = new Date()) {
+export function evaluate(doc, now = new Date(), allowlist = ALLOWLIST) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     return { code: 2, message: 'audit gate: not an audit report (not an object) — failing closed' }
   }
@@ -87,7 +84,7 @@ export function evaluate(doc, now = new Date()) {
     return { code: 2, message: 'audit gate: report has no metadata.vulnerabilities — failing closed' }
   }
   const today = now.toISOString().slice(0, 10)
-  const expired = Object.entries(ALLOWLIST)
+  const expired = Object.entries(allowlist)
     .filter(([, e]) => e.until && today > e.until)
     .map(([id]) => id)
   if (expired.length > 0) {
@@ -96,7 +93,7 @@ export function evaluate(doc, now = new Date()) {
       message: `audit gate: allowlist re-check date passed for ${expired.join(', ')} (vibe-topics #190) — re-evaluate the advisory before allowlisting again`,
     }
   }
-  const { allowlisted, remaining } = partition(doc.vulnerabilities)
+  const { allowlisted, remaining } = partition(doc.vulnerabilities, allowlist)
   const failing = remaining.filter(([, e]) => (SEV[e.severity] || 0) >= SEV.high)
   if (failing.length > 0) {
     const lines = failing.map(([name, e]) => {
@@ -110,7 +107,7 @@ export function evaluate(doc, now = new Date()) {
     }
   }
   const skipped = [...allowlisted].join(', ') || 'none'
-  return { code: 0, message: `npm audit: 0 high/critical remaining (allowlisted per #190: ${skipped})`, allowlisted }
+  return { code: 0, message: `npm audit: 0 high/critical remaining (allowlisted: ${skipped})`, allowlisted }
 }
 
 export function main(argv, now = new Date()) {

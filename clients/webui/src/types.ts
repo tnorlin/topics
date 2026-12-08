@@ -64,6 +64,9 @@ export interface Profile {
   bio?: string
   roles: string[]
   updatedAt?: string
+  // News reputation (vibe-topics #168): one point per upvote received on
+  // news posts/comments. Display only, separate from base reputation.
+  newsReputation?: number
 }
 
 // List responses carry author avatars once per distinct author, keyed by DID.
@@ -100,6 +103,14 @@ export interface TopicMessage {
   // sent a connection request to or is connected with (vibe-topics #162);
   // such posts come first within their topic rank.
   boosted?: boolean
+  // Upvote count (vibe-topics #168); 0 outside news.
+  points?: number
+  // True when the viewer has upvoted this post (vibe-topics #168).
+  myVote?: boolean
+  // True when the post is in the `news` system topic or a subtopic
+  // (vibe-topics #168): server-computed, the only source clients should
+  // use for the vote/reaction switch.
+  inNews?: boolean
 }
 
 // Notifications (GET /api/v1/notifications): derived per-user events.
@@ -143,4 +154,27 @@ export interface NotificationListResponse {
   // Clamped at 100 server-side; the blue-dot signal. protojson renders
   // int64 as a JSON *string* — coerce with Number() at the boundary.
   unreadCount: number | string
+}
+
+// Registration approval (vibe-topics #145): GET /api/admin/registrations
+// returns the review backlog for approvers; POST
+// /api/admin/review-registration decides one.
+export interface RegistrationInfo {
+  did: string
+  handle: string
+  email?: string
+  message?: string
+  status: string // pending | active | rejected
+  createdAt: string
+  reviewedBy?: string
+  reviewedAt?: string
+  noticeAcknowledgedAt?: string
+}
+
+export interface ListRegistrationsResponse {
+  registrations: RegistrationInfo[]
+}
+
+export interface ReviewRegistrationResponse {
+  registration: RegistrationInfo
 }

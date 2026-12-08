@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { APIError } from '../api'
 import { ROLES, rolesFromWire, saveProfile } from '../lib/topics'
 import { fileToAvatarDataURL } from '../lib/avatar'
+import { passkeyRegister, passkeysSupported } from '../lib/passkey'
 import { useAuth } from '../context/AuthContext'
 
 // ---------- Profile setup (forced after register when no profile) ----------
@@ -14,6 +15,36 @@ export function ProfileSetupPage() {
   const [avatar, setAvatar] = useState('')
   const [roles, setRoles] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  // Passkey at signup (vibe-topics #147): the register page's checkbox is
+  // carried here, and this button runs the ceremony inside a fresh click —
+  // Safari/iOS require transient user activation for
+  // navigator.credentials.create, which is gone by the time the register
+  // round trip returns (#91 R1 m2).
+  const [wantPasskey] = useState(() => sessionStorage.getItem('vibe.wantPasskey') === '1')
+  const passkeys = passkeysSupported()
+  const [pkBusy, setPkBusy] = useState(false)
+  // The flag is per signup: clear it when leaving this page (whether or
+  // not the button was used), so a later signup in the same tab doesn't
+  // show the button without the checkbox (#91 R2 n6).
+  useEffect(() => () => sessionStorage.removeItem('vibe.wantPasskey'), [])
+
+  async function handlePasskey() {
+    setPkBusy(true)
+    try {
+      await passkeyRegister('this device')
+      sessionStorage.removeItem('vibe.wantPasskey')
+      setMessage('passkey added — you can sign in with it next time')
+    } catch (e) {
+      sessionStorage.removeItem('vibe.wantPasskey')
+      if (e instanceof DOMException && e.name === 'NotAllowedError') {
+        setMessage('passkey not added (cancelled) — you can add one later in settings')
+      } else {
+        setMessage(e instanceof APIError ? e.message : 'could not add the passkey — you can add one later in settings')
+      }
+    } finally {
+      setPkBusy(false)
+    }
+  }
 
   function toggleRole(role: string) {
     setRoles((rs) => (rs.includes(role) ? rs.filter((r) => r !== role) : [...rs, role]))
@@ -37,6 +68,7 @@ export function ProfileSetupPage() {
         return
       }
       setMessage(null)
+      sessionStorage.removeItem('vibe.wantPasskey')
       // The save response is authoritative for the UI; re-fetching now
       // would race the firehose index and clobber the profile with the
       // not-yet-converged (empty) projection.
@@ -96,6 +128,14 @@ export function ProfileSetupPage() {
           {saving ? 'saving…' : 'finish'}
         </button>
       </form>
+      {wantPasskey && passkeys && (
+        <div className="passkeys">
+          <p className="hint">want to sign in without a password next time?</p>
+          <button type="button" className="secondary" disabled={pkBusy} onClick={() => void handlePasskey()}>
+            {pkBusy ? 'creating…' : 'create a passkey on this device'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

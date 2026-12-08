@@ -34,6 +34,10 @@ button.secondary { background: #2a2f3a; }
 /* Danger zone (vibe-topics #79): the destructive action is visually
    distinct and separated from the profile form. */
 .danger-zone { margin-top: 2rem; border-top: 1px solid #2a2f3a; padding-top: 1rem; }
+/* Passkeys (vibe-topics #147), on the profile/settings page. */
+.passkeys { margin-top: 2rem; border-top: 1px solid #2a2f3a; padding-top: 1rem; }
+.passkey-row { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; flex-wrap: wrap; }
+.passkey-row input { flex: 1; min-width: 10rem; }
 button.danger { background: #5b1f1f; border-color: #8a2f2f; }
 button.danger:disabled { opacity: 0.5; }
 button:hover { filter: brightness(1.1); }
@@ -252,6 +256,8 @@ textarea {
 :root { --link-color: #4c7dff; }
 .mention-link { color: var(--link-color); }
 .handle-link.active { color: var(--link-color); }
+.messages-link { color: #81a1c1; padding: 0.2rem 0.4rem; text-decoration: none; }
+.messages-link.active { color: var(--link-color); }
 .nav-spacer { flex: 1; }
 .my-topics-link { text-decoration: none; }
 .my-topics-link h3 { margin: 0.25rem 0 0.5rem; font-size: 0.85rem; color: #9aa3b2; }
@@ -355,6 +361,20 @@ textarea {
 }
 .reaction-bar .reaction-chip.mine .reaction-count { color: #4c7dff; font-weight: 600; }
 
+/* Upvote button in news (vibe-topics #168) */
+.vote-button {
+  background: none; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  padding: 0.1rem 0.3rem; margin-top: 0.3rem;
+  color: #9aa3b2; font-size: 0.85rem;
+}
+.vote-button:hover { color: #d8dee9; }
+.vote-button .vote-arrow { width: 1rem; height: 1rem; }
+.vote-button.mine { color: #4c7dff; }
+.vote-button .vote-count { font-size: 0.8rem; }
+.vote-button:disabled { opacity: 0.5; cursor: default; }
+.vote-count-readonly { font-size: 0.8rem; color: #9aa3b2; }
+
 
 /* Topics editor: inline settings popup anchored to the clicked topic name */
 .topic-settings-popup {
@@ -436,6 +456,9 @@ button.author-link:hover { text-decoration: underline; }
 .settings-dropdown a.settings-source:hover { background: #262c38; opacity: 1; }
 .source-note { margin-top: 1.5rem; font-size: 0.8em; opacity: 0.7; }
 .source-note a { color: inherit; }
+/* Per-instance trust-model notice (vibe-topics #148), on the auth pages and the password-change form. */
+.instance-notice { margin: 0.75rem 0; padding: 0.6rem 0.75rem; border: 1px solid #6b4d12; border-radius: 8px; background: #241d0e; font-size: 0.85em; }
+.ack { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85em; }
 .view-profile { max-width: 32rem; margin: 0.5rem 0; padding: 1rem; }
 
 /* persona-first root view */
@@ -514,3 +537,37 @@ fieldset.visibility legend { padding: 0; font-size: 0.85rem; opacity: 0.8; }
 .request-actions, .notif-actions { display: inline-flex; gap: 0.35rem; }
 .notif-actions button { font-size: 0.8rem; padding: 0.1rem 0.45rem; }
 .notif-answer { font-style: italic; }
+/* Encrypted messages (vibe-topics #155): the conversation list, one
+   conversation, and the setup and safety-number prompts. The thread isn't
+   a scroll box either (#74): the window scrolls. */
+.dm-gate, .dm-confirm { margin: 0.75rem 0; }
+.dm-notice { padding: 0.5rem 0.75rem; margin: 0.5rem 0; border-radius: 8px; background: #3a2f1a; }
+.dm-notice button { font-size: 0.8rem; padding: 0.1rem 0.5rem; }
+.dm-backup { margin: 1rem 0; }
+.dm-backup input { margin: 0 0.4rem; }
+.dm-devices { margin: 1rem 0; }
+.dm-link { margin: 1rem 0; }
+.dm-link-claim { margin: 0.75rem 0; }
+.dm-link-claim input { margin: 0 0.4rem; }
+.dm-link-qr { display: block; margin: 0.5rem 0; width: 224px; height: 224px; border-radius: 8px; background: #fff; }
+.dm-link-code { display: block; margin: 0.5rem 0; padding: 0.5rem; border-radius: 8px; background: #22262f; word-break: break-all; user-select: all; font-size: 0.75rem; }
+.dm-scan { display: block; margin-top: 0.5rem; max-width: 320px; border-radius: 8px; background: #000; }
+.dm-device-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+.dm-device-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid #22262f; flex-wrap: wrap; }
+.dm-device-list button { font-size: 0.8rem; padding: 0.1rem 0.5rem; }
+.dm-recovery-key { display: block; margin: 0.5rem 0; padding: 0.5rem; border-radius: 8px; background: #22262f; word-break: break-all; user-select: all; }
+.dm-list, .dm-thread { list-style: none; padding: 0; margin: 0.5rem 0; }
+.dm-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid #22262f; color: inherit; text-decoration: none; }
+.dm-row-text { display: flex; flex-direction: column; min-width: 0; }
+.dm-row-text .person-name { color: #9fc1ff; }
+.dm-preview { color: #9aa3b2; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-badge { color: #ebcb8b; font-size: 0.75rem; }
+.dm-unread { color: #9fc1ff; font-weight: 600; }
+.dm-msg { max-width: 80%; margin: 0.35rem 0; padding: 0.4rem 0.65rem; border-radius: 10px; background: #1d222c; }
+.dm-msg.out { margin-left: auto; background: #23324d; }
+.dm-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-msg time { display: block; color: #9aa3b2; font-size: 0.7rem; margin-top: 0.15rem; }
+.dm-composer { display: flex; gap: 0.5rem; align-items: flex-end; }
+.dm-composer textarea { flex: 1; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #2a2f3a; background: #161a22; color: inherit; font: inherit; resize: vertical; }
+.dm-safety { margin-top: 1rem; color: #9aa3b2; }
+.dm-safety-number { display: grid; grid-template-columns: repeat(4, auto); gap: 0.25rem 0.9rem; justify-content: start; font-size: 1rem; margin: 0.5rem 0; color: #e6e9ef; }

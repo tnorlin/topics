@@ -101,6 +101,17 @@ export async function deleteMyAccount(): Promise<void> {
   await api<Record<string, never>>('/xrpc/com.atproto.server.deleteAccount', { method: 'DELETE' })
 }
 
+// changeMyPassword calls the BFF's change-password door, proxied to the
+// PDS's com.atproto.server.changePassword. Both passwords cross the edge,
+// so the per-instance notice belongs next to this form (vibe-topics #148).
+// The PDS verifies the old password and revokes every OTHER session (#120).
+export async function changeMyPassword(oldPassword: string, newPassword: string): Promise<void> {
+  await api<Record<string, never>>('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ oldPassword, newPassword }),
+  })
+}
+
 export const REACTION_EMOJIS = ['\u{1F600}', '\u{1F602}', '\u{1F615}', '\u{1F62F}', '\u{1F970}']
 
 export function visibilityToWire(v: Visibility | undefined) {

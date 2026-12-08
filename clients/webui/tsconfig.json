@@ -14,7 +14,10 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    // No ambient @types packages: app code is browser code. A file that
+    // needs Node (the DM bridge test) references node types itself.
+    "types": []
   },
   "include": ["src"]
 }

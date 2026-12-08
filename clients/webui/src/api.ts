@@ -1,3 +1,5 @@
+import type { ListRegistrationsResponse, ReviewRegistrationResponse } from './types'
+
 const TOKEN_KEY = 'vibe.token'
 
 // Cross-tab auth channel (#128): when one tab refreshes, the new access
@@ -44,10 +46,18 @@ export class APIError extends Error {
   status: number
   // The machine-readable error name from the body, e.g. "CaptchaInvalid".
   code?: string
-  constructor(status: number, message: string, code?: string) {
+  // The whole JSON error body, for errors that carry details (a DM send's
+  // device mismatch lists the missing, extra and stale devices).
+  body?: unknown
+  // The Retry-After header in ms, when the server sent one (e.g. a 503's).
+  // The PDS sends none today; this is ready for when it does (#81 O1).
+  retryAfterMs?: number
+  constructor(status: number, message: string, code?: string, body?: unknown, retryAfterMs?: number) {
     super(message)
     this.status = status
     this.code = code
+    this.body = body
+    this.retryAfterMs = retryAfterMs
   }
 }
 
@@ -196,26 +206,68 @@ async function readResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = res.statusText
     let code: string | undefined
+    let body: unknown
     try {
-      const body = await res.json()
-      message = body.message || body.error || message
-      if (typeof body.error === 'string') code = body.error
+      body = await res.json()
+      const b = body as { message?: string; error?: unknown }
+      message = b.message || (typeof b.error === 'string' ? b.error : '') || message
+      if (typeof b.error === 'string') code = b.error
     } catch {
       // keep statusText
     }
-    throw new APIError(res.status, message, code)
+    // Retry-After, in either form (delta-seconds or an HTTP-date).
+    let retryAfterMs: number | undefined
+    const ra = res.headers.get('retry-after')
+    if (ra) {
+      const secs = Number(ra)
+      retryAfterMs = Number.isFinite(secs) && ra.trim() !== '' ? secs * 1000 : Date.parse(ra) - Date.now()
+      if (!Number.isFinite(retryAfterMs)) retryAfterMs = undefined
+    }
+    throw new APIError(res.status, message, code, body, retryAfterMs)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
+// Doors that must never trigger a refresh: the anonymous credential
+// doors and the refresh/logout doors themselves (no loop). Every other
+// session door — the passkey manage doors and change-password included —
+// can refresh, so they keep working after the 15-minute access-token TTL
+// (#147 R1 M1).
+const NO_REFRESH_DOORS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+  '/api/auth/passkey/login-options',
+  '/api/auth/passkey/login',
+])
+
+// tokenInvalid reports whether a 401 means "the access token is no good":
+// the BFF's requireSession sets RFC 6750 WWW-Authenticate: Bearer
+// error="invalid_token" on exactly those. A PDS application 401 — wrong
+// password, burned challenge, unknown credential — does not carry it;
+// that 401 is the real answer and must be surfaced as-is, not
+// refreshed-and-replayed (#147 R2 M2).
+function tokenInvalid(res: Response): boolean {
+  return (res.headers.get('WWW-Authenticate') ?? '').includes('invalid_token')
+}
+
 export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const sent = getToken()
   const res = await fetchWithAuth(path, opts, sent)
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+  const bare = path.split('?')[0]
+  // Refresh-and-replay a 401 when it means "token no good": always on
+  // non-auth paths (/api/v1/*, public XRPC — those 401s are token
+  // failures and carry no header), and on /api/auth/* session doors only
+  // when the BFF's requireSession marked it invalid_token (#147 R2 M2/R3
+  // B1 — a PDS application 401 there is the real answer).
+  const tokenExpired = !bare.startsWith('/api/auth/') || tokenInvalid(res)
+  if (res.status === 401 && tokenExpired && !NO_REFRESH_DOORS.has(bare)) {
     // Access token expired (or absent but the cookie may still be alive):
     // refresh once via the cookie-only door, then retry the original
-    // request once (#128). Auth-door calls never refresh (no loop).
+    // request once (#128). The doors in NO_REFRESH_DOORS never refresh
+    // (no loop).
     const r = await refreshOnce(sent)
     if (r === 'ok') {
       return readResponse<T>(await fetchWithAuth(path, opts, getToken()))
@@ -277,4 +329,18 @@ export async function logout(): Promise<void> {
 // with the post uri in the body, as for unsubscribe.
 export function deleteMessage(uri: string): Promise<unknown> {
   return api('/api/v1/messages', { method: 'DELETE', body: JSON.stringify({ uri }) })
+}
+
+// Registration approval (vibe-topics #145): the approver doors onto the
+// PDS admin methods. listRegistrations is the pending backlog; a non-
+// approver gets 403, which the caller treats as "no access".
+export function listRegistrations(): Promise<ListRegistrationsResponse> {
+  return api('/api/admin/registrations')
+}
+
+export function reviewRegistration(did: string, decision: 'approve' | 'reject'): Promise<ReviewRegistrationResponse> {
+  return api('/api/admin/review-registration', {
+    method: 'POST',
+    body: JSON.stringify({ did, decision }),
+  })
 }

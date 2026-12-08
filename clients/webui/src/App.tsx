@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, currentDID } from './api'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api, currentDID, listRegistrations } from './api'
 import type { PostLink, Topic } from './types'
 import { topicFromWire } from './lib/topics'
 import { openProfileCard, SourceLink } from './components/common'
@@ -15,8 +15,10 @@ import { ProfilePage } from './pages/ProfilePage'
 import { ViewProfilePage } from './pages/ViewProfilePage'
 import { RequestsPage } from './pages/RequestsPage'
 import { BlocksPage } from './pages/BlocksPage'
+import { RegistrationsPage } from './pages/RegistrationsPage'
 import { ConnectionsSidebar } from './components/Connections'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { DmProvider } from './dm/DmContext'
 import {
   Link,
   Navigate,
@@ -28,6 +30,12 @@ import {
   useNavigated,
   useParams,
 } from './lib/router'
+
+// The messages pages and the messenger under them load on first use
+// (#78 R1 U4): other pages don't carry the DM code.
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })))
+const ThreadPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.ThreadPage })))
+const loading = <div className="empty">loading…</div>
 
 // The app shell (vibe-topics #152): header, sidebar and the route table.
 // Pages live in src/pages/, auth state in AuthContext, and the router in
@@ -87,6 +95,11 @@ function AppShell() {
   const { path, search } = useLocation()
   const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Registration approval (vibe-topics #145, webui#92 R1 m3): the
+  // "pending registrations" menu item shows only for approvers — probed
+  // once per sign-in via the list door (403 = not an approver). The PDS
+  // no longer audits GET-list denials, so this probe is free.
+  const [isApprover, setIsApprover] = useState(false)
   const settingsBtn = useRef<HTMLButtonElement>(null)
   const [subscribedTopics, setSubscribedTopics] = useState<Topic[]>([])
 
@@ -137,6 +150,18 @@ function AppShell() {
   useEffect(() => {
     if (auth && profile) void refreshSubscribedTopics()
   }, [auth, profile, refreshSubscribedTopics])
+
+  // Approver probe for the "pending registrations" menu item (#145).
+  // Any failure — 403 (not an approver) included — clears the flag: it
+  // must never survive a logout/login switch on the same tab (R3).
+  useEffect(() => {
+    if (!auth) { setIsApprover(false); return }
+    let dead = false
+    listRegistrations()
+      .then(() => { if (!dead) setIsApprover(true) })
+      .catch(() => { if (!dead) setIsApprover(false) })
+    return () => { dead = true }
+  }, [auth])
 
   // hashtag chips in the stream dispatch this to filter the stream; with
   // real URLs the filter is the query string, so the filtered stream is
@@ -222,11 +247,19 @@ function AppShell() {
           >
             @{auth.handle}
           </Link>
+          <Link
+            to="/messages"
+            className={`messages-link${path.startsWith('/messages') ? ' active' : ''}`}
+            title="end-to-end encrypted messages"
+          >
+            messages
+          </Link>
           <NotificationsMenu
             onOpenProfile={openProfileCard}
             onOpenProfilePage={onOpenProfile}
             onError={setMessage}
             onOpenPost={(link) => navigate(postPath(link.postUri, link.parentUri))}
+            onOpenRegistrations={() => navigate('/admin/registrations')}
           />
           <div className="settings-menu">
             <button
@@ -256,6 +289,15 @@ function AppShell() {
                 >
                   blocked users
                 </button>
+                {isApprover && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setSettingsOpen(false); navigate('/admin/registrations') }}
+                  >
+                    pending registrations
+                  </button>
+                )}
                 <SourceLink className="settings-source" role="menuitem" />
                 <button
                   type="button"
@@ -304,6 +346,8 @@ function AppShell() {
             <ConnectionsSidebar />
           </aside>
           <main className="content">
+            {/* Keyed by account: another login starts a fresh messenger. */}
+            <DmProvider key={auth.did} did={auth.did}>
             <Routes
               routes={[
                 { path: '/', element: <StreamPage setMessage={setMessage} onOpenProfile={onOpenProfile} /> },
@@ -322,11 +366,17 @@ function AppShell() {
                 { path: '/u/:handle', element: <ViewProfilePage /> },
                 { path: '/connections/requests', element: <RequestsPage /> },
                 { path: '/blocks', element: <BlocksPage /> },
+                // Registration approval backlog (vibe-topics #145); the
+                // page itself shows an access note on 403 (non-approver).
+                { path: '/admin/registrations', element: <RegistrationsPage /> },
                 { path: '/profile', element: <ProfilePage /> },
                 { path: '/settings', element: <ProfilePage /> },
+                { path: '/messages', element: <Suspense fallback={loading}><MessagesPage /></Suspense> },
+                { path: '/messages/:did', element: <Suspense fallback={loading}><ThreadPage /></Suspense> },
               ]}
               notFound={<Navigate to="/" />}
             />
+            </DmProvider>
           </main>
         </div>
       )}

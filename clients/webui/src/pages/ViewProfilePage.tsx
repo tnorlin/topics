@@ -82,6 +82,9 @@ export function ViewProfilePage() {
             </button>
           )}
           {profile.bio && <p className="profile-bio">{profile.bio}</p>}
+          {(profile.newsReputation || 0) > 0 && (
+            <p className="hint">news reputation: {profile.newsReputation}</p>
+          )}
           {(profile.city || profile.country) && (
             <p className="hint">
               {profile.city}

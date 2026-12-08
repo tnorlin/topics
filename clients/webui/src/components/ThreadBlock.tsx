@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
-import { AuthorAvatar, AuthorName, PostTime } from './common'
+import { pollVote } from '../lib/votes'
+import { AuthorAvatar, AuthorName, PostTime, VoteButton } from './common'
 import { BlockedCollapse } from './MessageBody'
 
 // Cadence for re-fetching an expanded thread (vibe-topics #180); matches
@@ -73,15 +74,23 @@ export function ThreadBlock({
     [avatars, threadAvatars],
   )
 
-  async function loadThread(append: boolean) {
+  async function loadThread(append: boolean, awaitVote?: { uri: string; voted: boolean }) {
     const cur = ++seq.current
     setLoading(true)
     loadingRef.current = true
     try {
       const cursorParam = append && nextCursor ? `&cursor=${encodeURIComponent(nextCursor)}` : ''
-      const res = await api<AuthorAvatars>(
-        `/api/v1/messages?topicUri=${encodeURIComponent(msg.topicUri)}&parentUri=${encodeURIComponent(msg.uri)}&limit=50${cursorParam}`,
-      )
+      const fetchPage = async (): Promise<AuthorAvatars> =>
+        api<AuthorAvatars>(
+          `/api/v1/messages?topicUri=${encodeURIComponent(msg.topicUri)}&parentUri=${encodeURIComponent(msg.uri)}&limit=50${cursorParam}`,
+        )
+      let res = await fetchPage()
+      // Same firehose hop as reactions/votes on the main lists (#168 R2-1):
+      // poll until the voted reply's state settles.
+      if (awaitVote && !append) {
+        const page = await pollVote(async () => ({ messages: (await fetchPage()).messages }), awaitVote.uri, awaitVote.voted, { firstPage: { messages: res.messages } })
+        res = { ...res, messages: page.messages }
+      }
       if (cur !== seq.current) return
       const fetched = res.messages || []
       setReplies((prev) =>
@@ -294,6 +303,9 @@ export function ThreadBlock({
                     <AuthorName name={r.authorName} did={r.authorDid} onOpen={onOpenProfile} />
                     <PostTime createdAt={r.createdAt} />
                     {deleted ? <p className="deleted-post">[deleted]</p> : <p>{r.content}</p>}
+                    {!deleted && msg.inNews && (
+                      <VoteButton msg={r} onToggled={(voted) => void loadThread(false, { uri: r.uri, voted })} onError={onError} />
+                    )}
                   </div>
                 </BlockedCollapse>
                 {!deleted && me && (me === r.authorDid || canModerate) && (

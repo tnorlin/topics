@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, APIError, getToken } from '../api'
+import { api, APIError, getToken, reviewRegistration } from '../api'
 import { AuthorName, PostTime } from './common'
 import type { NotificationEvent, NotificationListResponse, PostLink } from '../types'
 import { buttonState, connect, getConnectionState, ignore, type ConnectionState } from '../lib/connections'
@@ -14,7 +14,7 @@ const PAGE_SIZE = 20
 
 // eventText renders the human line for a kind. Unknown kinds fall
 // through to a sane generic rather than breaking the popup.
-function eventText(kind: string): string {
+function eventText(kind: string, name?: string): string {
   switch (kind) {
     case 'reply': return 'replied to your post'
     case 'reaction': return 'reacted to your post'
@@ -23,6 +23,10 @@ function eventText(kind: string): string {
     // connection both sides made.
     case 'connection_request': return 'wants to connect'
     case 'contact': return 'is now connected with you'
+    // vibe-topics #145: a registration waiting for the approver's
+    // decision. name is the registrant's handle (service stores it with
+    // the notification); fall back to the DID if it's missing.
+    case 'registration': return `@${name || 'unknown'} registered — waiting for your approval`
     default: return 'interacted with you'
   }
 }
@@ -33,12 +37,16 @@ function eventText(kind: string): string {
 // (PUT /api/v1/notifications/seen — the per-user marker advances to
 // now, so the dot clears). Dismissal mirrors the settings menu:
 // click outside or Escape; Escape restores focus to the toggle.
-export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onError }: {
+export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onOpenRegistrations, onError }: {
   onOpenProfile: (did: string) => void
   // Opens a profile page, where connection notifications link (#154).
   onOpenProfilePage: (did: string) => void
   // Opens the post a notification links to (vibe-topics #58).
   onOpenPost: (link: PostLink) => void
+  // Opens the pending-registrations backlog, where registration
+  // notifications link (#145) — the decision UI with the registration
+  // info lives there, not on the bare notification row.
+  onOpenRegistrations?: () => void
   // Shows a failed action, as the rest of the app does (#60 R1 W21).
   onError?: (msg: string) => void
 }) {
@@ -150,6 +158,32 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
   // viewer's other circles), Ignore (decline it) or Block (#161: both
   // users hidden from each other), right from the notification (owner
   // decision 2026-11-11). The requester isn't told about either refusal.
+  // answerRegistration decides a pending registration right from the
+  // notification (vibe-topics #145): the notification's actorDid is the
+  // registrant's DID. Reject needs a confirmation — a second review is 409,
+  // so it can't be undone. A 409/404 answer (another approver decided
+  // first, or the registration expired) is not an error: the row shows
+  // "already handled" and drops out. The row clears on the next poll once
+  // the PDS's #registration_reviewed event deleted it server-side.
+  async function answerRegistration(did: string, decision: 'approve' | 'reject', label: string) {
+    if (decision === 'reject' && !window.confirm(`reject @${label}? the handle stays blocked until it expires`)) return
+    setAnswered((a) => ({ ...a, [did]: decision === 'approve' ? 'approved' : 'rejected' }))
+    try {
+      await reviewRegistration(did, decision)
+    } catch (err) {
+      if (err instanceof APIError && (err.status === 409 || err.status === 404)) {
+        setAnswered((a) => ({ ...a, [did]: 'already handled' }))
+        return
+      }
+      onError?.(err instanceof APIError ? err.message : 'something went wrong; try again')
+      setAnswered((a) => {
+        const next = { ...a }
+        delete next[did]
+        return next
+      })
+    }
+  }
+
   async function answerRequest(st: ConnectionState, how: 'accept' | 'ignore' | 'block', name: string) {
     const did = st.did
     if (how === 'block' && !confirmBlock(name)) return
@@ -198,11 +232,13 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
         <div className="notif-popup" role="dialog" aria-label="notifications">
           {loaded && items.length === 0 && <p className="hint">no notifications yet</p>}
           {!loaded && <p className="hint">loading…</p>}
-          {items.map((n) => {
+          {items.filter((n) => !(n.kind === 'registration' && answered[n.actorDid])).map((n) => {
             const postUri = n.postUri ?? ''
             return (
             <div key={n.uri} className="notif-row">
-              <AuthorName name={n.actorName} did={n.actorDid} onOpen={onOpenProfile} />
+              {n.kind !== 'registration' && (
+                <AuthorName name={n.actorName} did={n.actorDid} onOpen={onOpenProfile} />
+              )}
               {postUri ? (
                 // A button, not href="#": no bare-# new tab, and the post
                 // page takes focus when this popup unmounts (#43 R1 F7).
@@ -215,6 +251,21 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                   }}
                 >
                   {eventText(n.kind)}
+                </button>
+              ) : n.kind === 'registration' ? (
+                // Registration review (#145, webui#92 R1 M1): NO AuthorName —
+                // a pending account has no profile to open. The text links
+                // to the backlog page, where the handle, email and message
+                // are shown next to the decision.
+                <button
+                  type="button"
+                  className="notif-text notif-link"
+                  onClick={() => {
+                    setOpen(false)
+                    onOpenRegistrations?.()
+                  }}
+                >
+                  {eventText(n.kind, n.actorName || n.actorDid)}
                 </button>
               ) : n.kind === 'contact' || n.kind === 'connection_request' ? (
                 // Connection events link to the person's profile page;
@@ -233,6 +284,25 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                 <span className="notif-text">{eventText(n.kind)}</span>
               )}
               <PostTime createdAt={n.createdAt} />
+              {n.kind === 'registration' && !answered[n.actorDid] && (
+                <span className="notif-actions">
+                  <button
+                    type="button"
+                    aria-label={`approve the registration of ${n.actorName || n.actorDid}`}
+                    onClick={() => void answerRegistration(n.actorDid, 'approve', n.actorName || n.actorDid)}
+                  >
+                    accept
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label={`reject the registration of ${n.actorName || n.actorDid}`}
+                    onClick={() => void answerRegistration(n.actorDid, 'reject', n.actorName || n.actorDid)}
+                  >
+                    reject
+                  </button>
+                </span>
+              )}
               {n.kind === 'connection_request' && (
                 answered[n.actorDid] ? (
                   <span className="notif-text notif-answer">{answered[n.actorDid]}</span>
