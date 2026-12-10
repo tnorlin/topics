@@ -10,7 +10,7 @@ import { fromB64, toB64 } from './b64'
 import type { Bridge } from './bridge'
 import { mergeBackups, newBackupKeyWithRecovery, openBackup, openBackupFull, openBackupWithKey, sealBackupParts, sealBackupWithWraps, type BackupChunkPart, type BackupPayload, type Wrap } from './backup'
 import type { BackupMeta, DmApi } from './dmApi'
-import type { DeviceRecord, Message, Vault } from './vault'
+import type { DeviceRecord, Message, PeerState, Vault } from './vault'
 
 /** What the sync needs of its host (the Messenger passes itself). */
 export type BackupHost = {
@@ -450,38 +450,82 @@ export async function deleteBackup(h: BackupHost): Promise<void> {
   })
 }
 
-/** Imports a restored payload into this device's vault. Call after
- *  register() with the payload's identity: stores the history, sets each
- *  contact's key and verification state (keySince preserved, never reset
- *  to the import time — #79 R2), applies prunedBefore, and keeps the
- *  backup key/wrap/version. */
-export async function importBackup(h: BackupHost, payload: BackupPayload, backupKey: Uint8Array, wrap: Wrap, version: number, chunkHashes?: string[]): Promise<void> {
+/** Options for importBackupInner. */
+export type ImportOptions = {
+  /** Keep an existing rec.backup instead of adopting the restored blob's
+   *  key/wrap/version: for a file restore on a device that already joined
+   *  the current server backup, the file can be older and re-adopting it
+   *  would break uploads (vibe-topics #214 review R1 m1). */
+  keepExistingBackup?: boolean
+}
+
+/** Imports a restored payload into this device's vault under the host's
+ *  lock. Call after register() with the payload's identity: stores the
+ *  history, sets each contact's key and verification state (keySince
+ *  preserved, never reset to the import time — #79 R2), applies
+ *  prunedBefore, and keeps the backup key/wrap/version. Returns the contacts
+ *  whose verified key resets this device's state (see importBackupInner). */
+export async function importBackup(h: BackupHost, payload: BackupPayload, backupKey: Uint8Array, wrap: Wrap, version: number, chunkHashes?: string[], opts?: ImportOptions): Promise<string[]> {
   const run = h.lock ?? (<T>(fn: () => Promise<T>) => fn())
-  await run(async () => {
-    for (const [peer, msgs] of Object.entries(payload.history)) {
-      if (msgs.length) await h.vault.saveConversation(h.did, peer, msgs)
-    }
-    const rec = await h.vault.load(h.did)
-    if (!rec) throw new Error('register the device first: no record in this browser')
-    const dev = h.bridge.Device.restore(rec.snapshot)
-    try {
-      for (const c of payload.contacts) {
-        if (c.did === h.did) continue
-        if (c.verified) dev.acceptIdentity(c.did, fromB64(c.identityKey))
-        rec.peers = {
-          ...rec.peers,
-          [c.did]: { devices: [], identityKey: c.identityKey, keySince: c.keySince, ...(c.verified ? {} : { identityChanged: true }) },
-        }
+  return run(() => importBackupInner(h, payload, backupKey, wrap, version, chunkHashes, opts))
+}
+
+/** importBackup without the lock, for a caller that already holds it (the
+ *  build → merge → import of one restore must be atomic, or a message filed
+ *  in between is overwritten — vibe-topics #214 review R1 M1).
+ *
+ *  Returns the dids of contacts whose key the backup verifies over a local
+ *  identityChanged flag or a different local key: their peer entry is reset
+ *  to { devices: [], identityKey, keySince } here, and the CALLER runs the
+ *  release half of accepting the key (delete old sessions, open the held
+ *  envelopes for that sender) under the same lock. importBackupInner must
+ *  not touch rec.held or sessions itself: the held envelopes were acked at
+ *  fetch time, so dropping them loses them for good (#214 review R3 M1).
+ *  For an unverified key change the old behaviour stands: set the flag and
+ *  keep both held and the devices. */
+export async function importBackupInner(h: BackupHost, payload: BackupPayload, backupKey: Uint8Array, wrap: Wrap, version: number, chunkHashes?: string[], opts?: ImportOptions): Promise<string[]> {
+  for (const [peer, msgs] of Object.entries(payload.history)) {
+    if (msgs.length) await h.vault.saveConversation(h.did, peer, msgs)
+  }
+  const rec = await h.vault.load(h.did)
+  if (!rec) throw new Error('register the device first: no record in this browser')
+  const accepted: string[] = []
+  const dev = h.bridge.Device.restore(rec.snapshot)
+  try {
+    for (const c of payload.contacts) {
+      if (c.did === h.did) continue
+      if (c.verified) dev.acceptIdentity(c.did, fromB64(c.identityKey))
+      // Keep the live peer's state (known devices and all): only the backup
+      // fields are updated, so a restore on a device that has already talked
+      // to the contact doesn't reset its session (#214 review R1 M2).
+      const existing = rec.peers?.[c.did]
+      const keyChanged = !!existing?.identityKey && existing.identityKey !== c.identityKey
+      // Only a verified key is reported as accepted (clears a local
+      // identityChanged flag or replaces the key): the caller then runs the
+      // acceptIdentity release half for it — deleting the old sessions and
+      // opening the held envelopes. The peer entry keeps its devices here so
+      // that half can see which sessions to drop (#214 review R2 m1 / R3 M1).
+      if (c.verified && (keyChanged || !!existing?.identityChanged)) accepted.push(c.did)
+      const next: PeerState = {
+        ...existing,
+        devices: existing?.devices ?? [],
+        identityKey: c.identityKey,
+        keySince: c.keySince,
+        ...(c.verified ? {} : { identityChanged: true }),
       }
-      rec.snapshot = dev.snapshot()
-    } finally {
-      dev.free()
+      rec.peers = { ...rec.peers, [c.did]: next }
     }
-    rec.conversations = Object.keys(payload.history).filter((p) => (payload.history[p] ?? []).length > 0)
-    if (payload.prunedBefore) rec.prunedBefore = payload.prunedBefore
-    // chunkHashes (from getBackup) is the have-set for the next delta
-    // upload; a restored file carries none (#204 W4).
+    rec.snapshot = dev.snapshot()
+  } finally {
+    dev.free()
+  }
+  rec.conversations = Object.keys(payload.history).filter((p) => (payload.history[p] ?? []).length > 0)
+  if (payload.prunedBefore) rec.prunedBefore = payload.prunedBefore
+  // chunkHashes (from getBackup) is the have-set for the next delta
+  // upload; a restored file carries none (#204 W4).
+  if (!(opts?.keepExistingBackup && rec.backup)) {
     rec.backup = { key: toB64(backupKey), wrap, version, ...(chunkHashes ? { chunkHashes } : {}) }
-    await h.vault.save(rec)
-  })
+  }
+  await h.vault.save(rec)
+  return accepted
 }

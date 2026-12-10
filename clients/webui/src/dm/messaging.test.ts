@@ -995,6 +995,201 @@ describe('dm messaging: backup dirty flag and restore from a file (#81 N3)', () 
   })
 })
 
+describe('dm messaging: restore history into a linked device (#214)', () => {
+  // A browser linked via QR (#205) registers as a new device of the account's
+  // existing identity — the device() helper's second registration is exactly
+  // that state: ready, the same identity, an empty vault.
+  it('imports the backup history with the recovery key, then uploads as usual', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    await device(net, 'bob')
+    const key = (await alice.m.ensureBackup())!
+    await alice.m.sendText(BOB, 'before the link')
+    await alice.m.uploadBackup()
+    const linked = await device(net, 'alice') // the "new browser", linked
+    expect((await linked.m.status()).state).toBe('ready')
+    expect(texts(await linked.m.conversation(BOB))).toEqual([])
+    await linked.m.restoreHistory(key)
+    expect(texts(await linked.m.conversation(BOB))).toEqual(['before the link'])
+    // The backup state (key, wrap, server version, chunk have-set) is adopted,
+    // so the next upload continues from the server's version.
+    const rec = (await vault(linked.kv).load(ALICE))!
+    expect(rec.backup?.version).toBe((await net.api(ALICE).getBackup()).version)
+    await linked.m.sendText(BOB, 'after the restore')
+    const before = (await net.api(ALICE).getBackup()).version
+    await linked.m.uploadBackup()
+    expect((await net.api(ALICE).getBackup()).version).toBe(before + 1)
+  }, 20000)
+
+  it('merges in messages sent after linking but before the restore', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    await device(net, 'bob')
+    const key = (await alice.m.ensureBackup())!
+    await alice.m.sendText(BOB, 'backed up')
+    await alice.m.uploadBackup()
+    now += 60_000 // the linked message is later in real time; the merge sorts by it
+    const linked = await device(net, 'alice')
+    await linked.m.sendText(BOB, 'sent while linked, not yet backed up')
+    // The live peer's known devices survive the import (#214 R1 M2): the
+    // next send must not re-run fetchBundles and reset the session.
+    const devicesBefore = (await vault(linked.kv).load(ALICE))!.peers?.[BOB]?.devices ?? []
+    expect(devicesBefore.length).toBeGreaterThan(0)
+    await linked.m.restoreHistory(key)
+    expect(texts(await linked.m.conversation(BOB))).toEqual(['backed up', 'sent while linked, not yet backed up'])
+    expect((await vault(linked.kv).load(ALICE))!.peers?.[BOB]?.devices).toEqual(devicesBefore)
+  }, 20000)
+
+  it('loses nothing when a fetch is queued while the restore holds the lock (#214 R1 M1)', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    const bob = await device(net, 'bob')
+    const key = (await alice.m.ensureBackup())!
+    await alice.m.sendText(BOB, 'backed up')
+    await alice.m.uploadBackup()
+    const linked = await device(net, 'alice')
+    await bob.m.sendText(ALICE, 'arrives during restore') // sits in the linked device's inbox
+    // Queue one fetch the moment restoreHistory's lock acquisition releases —
+    // what a long-poll waiting on the same lock does (review R1 M1 repro).
+    const m = linked.m as unknown as { lock: <T>(fn: () => Promise<T>) => Promise<T> }
+    const orig = m.lock.bind(linked.m)
+    let fetchP: Promise<unknown> | null = null
+    m.lock = <T>(fn: () => Promise<T>) =>
+      orig(async () => {
+        const r = await fn()
+        if (!fetchP) fetchP = linked.m.fetch({ contacts }).then(() => undefined, () => undefined)
+        return r as T
+      })
+    await linked.m.restoreHistory(key)
+    await fetchP
+    const t = texts(await linked.m.conversation(BOB))
+    expect(t).toContain('backed up')
+    expect(t).toContain('arrives during restore')
+  }, 20000)
+
+  it('a file restore keeps an existing server-backup config (#214 R1 m1)', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    await device(net, 'bob')
+    const key = (await alice.m.ensureBackup())!
+    await alice.m.sendText(BOB, 'v1')
+    await alice.m.uploadBackup() // server version 2
+    const file = fromB64((await net.api(ALICE).getBackup()).blob!) // an older file copy
+    await alice.m.sendText(BOB, 'v2')
+    await alice.m.uploadBackup() // server version 3
+    const linked = await device(net, 'alice')
+    await linked.m.restoreHistory(key) // server restore: adopts version 3
+    const before = (await vault(linked.kv).load(ALICE))!
+    expect(before.backup?.version).toBe(3)
+    await linked.m.restoreHistory(key, file) // file restore: history in, backup config kept
+    const after = (await vault(linked.kv).load(ALICE))!
+    expect(after.backup?.version).toBe(3)
+    expect(after.backup?.key).toBe(before.backup?.key)
+    expect(texts(await linked.m.conversation(BOB))).toEqual(['v1', 'v2'])
+  }, 20000)
+
+  it('a verified backup clears a local identityChanged flag and resets the old sessions (#214 R2 m1)', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    await device(net, 'bob')
+    const key = (await alice.m.ensureBackup())! // alice's backup has Bob verified
+    await alice.m.sendText(BOB, 'backed up')
+    await alice.m.uploadBackup()
+    const linked = await device(net, 'alice')
+    await linked.m.sendText(BOB, 'hi bob') // a live session with Bob
+    // This device flagged Bob's key (e.g. an old bundle sighting); the backup
+    // says the key is verified (another device accepted it).
+    const v = vault(linked.kv)
+    const recL = (await v.load(ALICE))!
+    recL.peers![BOB].identityChanged = true
+    await v.save(recL)
+    await expect(linked.m.sendText(BOB, 'blocked')).rejects.toThrow(IdentityChangedError)
+    await linked.m.restoreHistory(key)
+    const after = (await v.load(ALICE))!
+    expect(after.peers?.[BOB]?.identityChanged).toBeUndefined()
+    expect(after.peers?.[BOB]?.devices).toEqual([]) // sessions against the old key dropped, as acceptIdentity does
+    // Sending works again without a manual accept.
+    await linked.m.sendText(BOB, 'accepted via the backup')
+    expect(texts(await linked.m.conversation(BOB))).toContain('accepted via the backup')
+  }, 20000)
+
+  it('opens the held envelopes of a contact whose key the backup verifies — nothing acked is lost (#214 R3 M1)', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    const bob = await device(net, 'bob')
+    await alice.m.sendText(BOB, 'before')
+    await bob.m.fetch({ contacts })
+    const linked = await device(net, 'alice')
+    await linked.m.sendText(BOB, 'linked hi')
+    await bob.m.fetch({ contacts })
+    // Bob resets his identity; the new key is seen later (clock advanced).
+    now += 3_600_000
+    const reset = await device(net, 'bobReset', { reset: true })
+    await reset.m.sendText(ALICE, 'new me')
+    // Alice's main device accepts the new key and backs up with Bob verified.
+    await alice.m.fetch({ contacts })
+    const check = await alice.m.checkIdentity(BOB)
+    await alice.m.acceptIdentity(BOB, check.identityKey, contacts)
+    const key = (await alice.m.ensureBackup())!
+    await alice.m.uploadBackup()
+    // After that upload, Bob's new key sends one more message — only the
+    // linked device fetches it, so it is held there (acked, unrecoverable).
+    await reset.m.sendText(ALICE, 'after the backup')
+    const got = await linked.m.fetch({ contacts })
+    expect(got.received).toEqual([])
+    expect(await linked.m.identityChanged(BOB)).toBe(true)
+    const v = vault(linked.kv)
+    // Both messages from the new key are held (the reset send reached every
+    // of Alice's devices): "new me" and "after the backup".
+    expect(((await v.load(ALICE))!.held ?? []).filter((h) => h.reason === 'identity').length).toBe(2)
+    const seqBefore = (await v.load(ALICE))!.backupDirtySeq ?? 0
+    await linked.m.restoreHistory(key)
+    const t = texts(await linked.m.conversation(BOB))
+    expect(t).toContain('new me')
+    expect(t).toContain('after the backup') // released from held, not dropped
+    expect(((await v.load(ALICE))!.held ?? []).filter((h) => h.reason === 'identity')).toEqual([])
+    expect(await linked.m.identityChanged(BOB)).toBe(false)
+    // The release's commit must be persisted too: the dirty counter moves
+    // (#214 review R4 m1 — saving rec before commit lost it).
+    expect((await v.load(ALICE))!.backupDirtySeq ?? 0).toBeGreaterThan(seqBefore)
+  }, 20000)
+
+  it('refuses a wrong recovery key', async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    await device(net, 'bob')
+    await alice.m.ensureBackup()
+    const linked = await device(net, 'alice')
+    await expect(linked.m.restoreHistory(new Uint8Array(32))).rejects.toThrow()
+    expect(texts(await linked.m.conversation(BOB))).toEqual([])
+  }, 20000)
+
+  it('refuses when the account has no backup on the server', async () => {
+    const net = network()
+    await device(net, 'alice')
+    const linked = await device(net, 'alice')
+    await expect(linked.m.restoreHistory(new Uint8Array(32))).rejects.toThrow(/no backup/)
+  }, 20000)
+
+  it('refuses a backup sealed for a different account identity (a reset elsewhere)', async () => {
+    const net = network()
+    await device(net, 'alice')
+    const bob = await device(net, 'bob')
+    const bobKey = (await bob.m.ensureBackup())!
+    await bob.m.sendText(ALICE, 'bob only')
+    await bob.m.uploadBackup()
+    // A linked browser of alice whose session somehow reads bob's backup blob.
+    const wrapped = { ...net.api(ALICE), getBackup: () => net.api(BOB).getBackup() }
+    const kv = memoryKV()
+    const m = new Messenger(ALICE, {
+      bridge, api: wrapped, vault: vault(kv), trustRoot: fromB64(certs.trustRoot), now: clock, persist: async () => true,
+    })
+    await vault(kv).savePending({ did: ALICE, identity: certs.alice.identity, created: false })
+    await m.register()
+    await expect(m.restoreHistory(bobKey)).rejects.toThrow(/different message identity/)
+  }, 20000)
+})
+
 describe('dm messaging: unread counts (#155 part 2d-2)', () => {
   it('counts incoming messages after the last read; markRead clears them once', async () => {
     const net = network()

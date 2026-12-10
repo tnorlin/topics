@@ -243,6 +243,9 @@ function fake(status: Status) {
       log('restoreBackup', key, source)
       throw new Error('not in these tests')
     },
+    async restoreHistory(key, source) {
+      log('restoreHistory', key, source)
+    },
     // Device linking (#205): the client side is tested in client.test.ts.
     async createLink() {
       log('createLink')
@@ -520,6 +523,49 @@ describe('backup UI (vibe-topics #155 part 2c-2b)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'set up backup' }))
     expect(await screen.findByText('a backup is already set up')).toBeTruthy()
     expect(m.calls.some((c) => c.fn === 'ensureBackup')).toBe(true)
+  })
+
+  it('restores history into this (linked) device from the backup section with the recovery key (#214)', async () => {
+    const key = new Uint8Array(32).fill(9)
+    const m = fake({ state: 'ready', deviceId: 1 })
+    show('/messages', m)
+    await screen.findByText('Bob')
+    await openBackupSection()
+    fireEvent.change(screen.getByLabelText('recovery key to restore with'), {
+      target: { value: formatRecoveryKey(key) },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'restore history' }))
+    // No file chosen: the blob comes from the server (source undefined).
+    await waitFor(() =>
+      expect(m.calls.find((c) => c.fn === 'restoreHistory')?.args).toEqual([key, undefined]),
+    )
+    expect(await screen.findByText(/history restored from the backup/)).toBeTruthy()
+    expect(screen.getByText(/using: server backup/)).toBeTruthy()
+  })
+
+  it('restores history from a picked backup file too (#214)', async () => {
+    const key = new Uint8Array(32).fill(10)
+    const bytes = new Uint8Array([5, 6, 7])
+    const m = fake({ state: 'ready', deviceId: 1 })
+    show('/messages', m)
+    await screen.findByText('Bob')
+    await openBackupSection()
+    fireEvent.change(screen.getByLabelText('recovery key to restore with'), {
+      target: { value: formatRecoveryKey(key) },
+    })
+    fireEvent.change(screen.getByLabelText('backup file to restore history from'), {
+      target: { files: [new File([bytes], 'topics-dm-backup.tdbkup')] },
+    })
+    // The source hint names the picked file before the restore runs (#214 R1 n2).
+    expect(screen.getByText(/using: topics-dm-backup\.tdbkup/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'restore history' }))
+    await waitFor(() =>
+      expect(m.calls.find((c) => c.fn === 'restoreHistory')?.args).toEqual([key, bytes]),
+    )
+    // The input is cleared after the restore, so the next one uses the server
+    // backup again (#214 R1 m2).
+    expect((screen.getByLabelText('backup file to restore history from') as HTMLInputElement).value).toBe('')
+    expect(screen.getByText(/using: server backup/)).toBeTruthy()
   })
 
   it('downloads the backup file', async () => {

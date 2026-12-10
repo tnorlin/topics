@@ -45,6 +45,7 @@ export type DmCore = Pick<
   | 'rotateBackupKey'
   | 'deleteBackup'
   | 'restoreBackup'
+  | 'restoreHistory'
   | 'createLink'
   | 'cancelLink'
   | 'claimLink'

@@ -8,8 +8,8 @@
 // Unknown types are ignored, so later message kinds stay compatible.
 import { APIError } from '../api'
 import { fromB64, toB64 } from './b64'
-import { buildPayload, deleteBackup, downloadBackup, ensureBackup, importBackup, joinBackup, openBackupBlob, replaceBackup, rotateRecoveryKey, uploadBackup, type BackupHost } from './backupSync'
-import type { BackupPayload } from './backup'
+import { buildPayload, deleteBackup, downloadBackup, ensureBackup, importBackup, importBackupInner, joinBackup, openBackupBlob, replaceBackup, rotateRecoveryKey, uploadBackup, type BackupHost } from './backupSync'
+import { mergeBackups, type BackupPayload } from './backup'
 import { didForSender, DMError, DmClient, checkServerKeyId, type Device } from './client'
 import type { DeviceMismatch, Outgoing } from './dmApi'
 import type { DeviceRecord, Held, Message, PeerState } from './vault'
@@ -313,22 +313,34 @@ export class Messenger extends DmClient {
     const dids = [...contacts]
     return this.lock(() =>
       this.withDevice(async (dev, rec) => {
-        dev.acceptIdentity(peer, fromB64(identityKey))
-        const state = this.peer(rec, peer)
-        for (const d of state.devices) dev.deleteSession(peer, d.deviceId)
-        rec.peers![peer] = { devices: [] }
-        const uuid = this.deps.bridge.senderUuid(peer)
-        const held = rec.held ?? []
-        rec.held = held.filter((h) => !(h.reason === 'identity' && h.senderUuid === uuid))
-        const result = { received: [], identityChanged: [], unknownSenders: 0, rejected: 0, dropped: 0, ownDevicesChanged: false } as FetchResult
-        for (const h of held) {
-          if (h.reason === 'identity' && h.senderUuid === uuid) this.open(dev, rec, fromB64(h.body), dids, result)
-        }
-        this.checked.delete(peer)
-        await this.commit(rec, result.received)
-        return result.received
+        const received = this.acceptIdentityOnDevice(dev, rec, peer, identityKey, dids)
+        await this.commit(rec, received)
+        return received
       }),
     )
+  }
+
+  /** The release half of accepting a contact's identity key, on an already
+   *  loaded device and record: trust the key, drop the sessions built
+   *  against the old key, and open the envelopes held for that sender into
+   *  the conversation (never just drop them — they were acked at fetch time,
+   *  so they can't be fetched again). The caller holds the account lock and
+   *  owns saving rec: withDevice in acceptIdentity, the restore's lock in
+   *  restoreHistory (#214 review R3 M1). Returns the released messages. */
+  private acceptIdentityOnDevice(dev: Device, rec: DeviceRecord, peer: string, identityKey: string, dids: string[]): Message[] {
+    dev.acceptIdentity(peer, fromB64(identityKey))
+    const state = this.peer(rec, peer)
+    for (const d of state.devices) dev.deleteSession(peer, d.deviceId)
+    rec.peers![peer] = { devices: [], identityKey: state.identityKey, keySince: state.keySince }
+    const uuid = this.deps.bridge.senderUuid(peer)
+    const held = rec.held ?? []
+    rec.held = held.filter((h) => !(h.reason === 'identity' && h.senderUuid === uuid))
+    const result = { received: [], identityChanged: [], unknownSenders: 0, rejected: 0, dropped: 0, ownDevicesChanged: false } as FetchResult
+    for (const h of held) {
+      if (h.reason === 'identity' && h.senderUuid === uuid) this.open(dev, rec, fromB64(h.body), dids, result)
+    }
+    this.checked.delete(peer)
+    return result.received
   }
 
   /** How many envelopes are held from senders no contact list named yet:
@@ -706,5 +718,71 @@ export class Messenger extends DmClient {
     const { payload, backupKey, wrap } = await openBackupBlob(blob, recoveryKey)
     await this.register({ restoreIdentity: payload.identity })
     await importBackup(this.backupHost(), payload, backupKey, wrap, version, chunkHashes)
+  }
+
+  /** Imports the account's backup history into THIS already-registered
+   *  device with the recovery key (vibe-topics #214): a browser linked from
+   *  a living device (#205) has the account identity but no history — the
+   *  link payload deliberately carries no backup key — so it restores the
+   *  history from the backup here (design "Switching browsers"). No
+   *  register call: the device exists. Opens the blob (the PDS's, or
+   *  `source`, a downloaded file), refuses one sealed for another account
+   *  identity (e.g. after a reset elsewhere), merges anything already
+   *  stored locally in (so messages sent after linking aren't lost), and
+   *  imports; the backup key/wrap/version are adopted so later uploads
+   *  delta-merge (#204). */
+  async restoreHistory(recoveryKey: Uint8Array, source?: Uint8Array): Promise<void> {
+    const rec = await this.deps.vault.load(this.did)
+    if (!rec?.identity) throw new DMError('this browser has no DM device for the account')
+    let blob: Uint8Array
+    let version: number
+    let chunkHashes: string[] | undefined
+    if (source) {
+      blob = source
+      version = 0 // a file carries no server version; it is adopted as-is
+    } else {
+      const remote = await this.deps.api.getBackup()
+      if (!remote.blob) throw new DMError('the account has no backup to restore')
+      blob = fromB64(remote.blob)
+      version = remote.version
+      chunkHashes = remote.chunkHashes // the have-set for the next delta upload (#204)
+    }
+    // The network and KDF work stays outside the account lock; build, merge
+    // and import run inside ONE lock acquisition (the lock is not
+    // reentrant, so importBackupInner, not the locking importBackup): a
+    // fetch or send queued on the lock must not land between the build and
+    // the import, or its message would be overwritten (#214 review R1 M1).
+    const { payload, backupKey, wrap } = await openBackupBlob(blob, recoveryKey) // throws on a wrong key
+    if (payload.identity !== rec.identity) {
+      throw new DMError('this backup belongs to a different message identity — it can’t be restored on this device')
+    }
+    await this.lock(async () => {
+      const local = await buildPayload(this.backupHost())
+      const current = await this.deps.vault.load(this.did)
+      // A file restore on a device that already joined the current server
+      // backup keeps that config: the file can be older, and re-adopting its
+      // key would break uploads (#214 review R1 m1).
+      const keepExistingBackup = !!source && !!current?.backup
+      const accepted = await importBackupInner(this.backupHost(), mergeBackups(local, payload), backupKey, wrap, version, chunkHashes, { keepExistingBackup })
+      // Contacts whose key the backup just verified (the accepted list):
+      // run the release half of acceptIdentity for them under this same lock,
+      // so their held envelopes are opened into the conversation, not dropped
+      // — they were acked at fetch time and can't be fetched again
+      // (#214 review R3 M1).
+      if (accepted.length) {
+        // withDevice saves rec after fn (commit included), so the dirty
+        // flags, conversations and inbound that commit writes are persisted
+        // too — saving before commit would lose them (#214 review R4 m1).
+        await this.withDevice(async (dev, rec) => {
+          const dids = [...accepted, this.did]
+          const received: Message[] = []
+          for (const did of accepted) {
+            const key = rec.peers?.[did]?.identityKey
+            if (key) received.push(...this.acceptIdentityOnDevice(dev, rec, did, key, dids))
+          }
+          await this.commit(rec, received)
+        })
+      }
+    })
   }
 }

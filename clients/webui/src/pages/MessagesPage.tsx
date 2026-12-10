@@ -338,10 +338,12 @@ function Notices() {
 }
 
 /** The account's encrypted backup (2c-2b, design §6a): set up — the
- *  recovery key is shown once — join with a recovery key (when this
- *  device's key no longer opens the server backup, #81 L2), download as a
- *  file, change the recovery key, delete, and replace (only when the
- *  current one can't be opened; destructive, no merge, #80 K1). */
+ *  recovery key is shown once — restore the history into this device with
+ *  a recovery key (a browser linked via QR has the identity but no history,
+ *  vibe-topics #214), join with a recovery key (when this device's key no
+ *  longer opens the server backup, #81 L2), download as a file, change the
+ *  recovery key, delete, and replace (only when the current one can't be
+ *  opened; destructive, no merge, #80 K1). */
 function BackupSection() {
   const { messenger } = useDm()
   const [busy, setBusy] = useState(false)
@@ -353,6 +355,12 @@ function BackupSection() {
   const [confirmRotate, setConfirmRotate] = useState(false)
   const [keyInput, setKeyInput] = useState('')
   const [joinInput, setJoinInput] = useState('')
+  const [restoreInput, setRestoreInput] = useState('')
+  const [restoreFile, setRestoreFile] = useState<File | null>(null)
+  // The file input is uncontrolled; clearing the state alone leaves the old
+  // filename showing, so the next restore would silently use the server
+  // backup while the UI still names a file (#214 review R1 m2).
+  const restoreFileRef = useRef<HTMLInputElement>(null)
 
   const run = async (fn: (m: DmCore) => Promise<Uint8Array | null | void>) => {
     setBusy(true)
@@ -403,6 +411,16 @@ function BackupSection() {
       setJoinInput('')
       setNote('joined the account’s backup with the recovery key')
     })
+  const restoreHistory = () =>
+    run(async (m) => {
+      // The blob comes from the server, or from a downloaded file when one is picked.
+      const source = restoreFile ? await fileBytes(restoreFile) : undefined
+      await m.restoreHistory(parseRecoveryKey(restoreInput.trim()), source)
+      setRestoreInput('')
+      setRestoreFile(null)
+      if (restoreFileRef.current) restoreFileRef.current.value = ''
+      setNote('history restored from the backup — anything this browser already had is kept')
+    })
   const del = () =>
     run(async (m) => {
       await m.deleteBackup()
@@ -433,6 +451,34 @@ function BackupSection() {
         <button type="button" disabled={busy} onClick={() => void download()}>
           download backup file
         </button>
+      </p>
+      <p>
+        Linked this browser from another device? The link carries your message identity, not your history —
+        restore it from the backup with your recovery key:{' '}
+        <label>
+          recovery key to restore with
+          <input
+            value={restoreInput}
+            placeholder="64 hex characters"
+            disabled={busy}
+            onChange={(e) => setRestoreInput(e.target.value)}
+          />
+        </label>{' '}
+        <button type="button" disabled={busy || !restoreInput.trim()} onClick={() => void restoreHistory()}>
+          restore history
+        </button>{' '}
+        <label>
+          or a backup file
+          <input
+            ref={restoreFileRef}
+            aria-label="backup file to restore history from"
+            type="file"
+            accept=".tdbkup"
+            disabled={busy}
+            onChange={(e) => setRestoreFile(e.target.files?.[0] ?? null)}
+          />
+        </label>{' '}
+        <span className="hint">using: {restoreFile ? restoreFile.name : 'server backup'}</span>
       </p>
       <p>
         If this device can't reach the server backup — its upload says the backup was sealed with a different key,
