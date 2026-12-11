@@ -124,15 +124,17 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
     return (
       <li className="msg highlighted">
         <MessageBody msg={msg} avatar={avatars[msg.authorDid]} onOpenProfile={onOpenProfile} onNotFound={setMessage} />
-        {!msg.deleted && msg.inNews ? (
-          <VoteButton msg={msg} onToggled={(voted) => void load(false, undefined, { uri: msg.uri, voted })} onError={setMessage} />
-        ) : !msg.deleted ? (
-          <ReactionBar
-            msg={msg}
-            onToggled={(next) => void load(false, { uri: msg.uri, emoji: next })}
-            onError={setMessage}
-          />
-        ) : null}
+        <div className="msg-actions">
+          {!msg.deleted && msg.inNews ? (
+            <VoteButton msg={msg} onToggled={(voted) => void load(false, undefined, { uri: msg.uri, voted })} onError={setMessage} />
+          ) : !msg.deleted ? (
+            <ReactionBar
+              msg={msg}
+              onToggled={(next) => void load(false, { uri: msg.uri, emoji: next })}
+              onError={setMessage}
+            />
+          ) : null}
+        </div>
       </li>
     )
   }
@@ -155,15 +157,17 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
         <ul className="messages">
           <li className={`msg${isReply ? '' : ' highlighted'}`}>
             <MessageBody msg={anchorMsg} avatar={avatars[anchorMsg.authorDid]} onOpenProfile={onOpenProfile} onNotFound={setMessage} />
-            {!anchorMsg.deleted && anchorMsg.inNews ? (
-              <VoteButton msg={anchorMsg} onToggled={(voted) => void load(false, undefined, { uri: anchorMsg.uri, voted })} onError={setMessage} />
-            ) : !anchorMsg.deleted ? (
-              <ReactionBar
-                msg={anchorMsg}
-                onToggled={(next) => void load(false, { uri: anchorMsg.uri, emoji: next })}
-                onError={setMessage}
-              />
-            ) : null}
+            <div className="msg-actions">
+              {!anchorMsg.deleted && anchorMsg.inNews ? (
+                <VoteButton msg={anchorMsg} onToggled={(voted) => void load(false, undefined, { uri: anchorMsg.uri, voted })} onError={setMessage} />
+              ) : !anchorMsg.deleted ? (
+                <ReactionBar
+                  msg={anchorMsg}
+                  onToggled={(next) => void load(false, { uri: anchorMsg.uri, emoji: next })}
+                  onError={setMessage}
+                />
+              ) : null}
+            </div>
             {targetMsg && <ul className="messages deep-link-reply">{targetCard(targetMsg)}</ul>}
             <ThreadBlock
               msg={anchorMsg}

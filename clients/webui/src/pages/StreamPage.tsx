@@ -282,20 +282,24 @@ export function StreamPage({
         {visiblePosts.map((m) => (
           <li key={m.uri} className="msg">
             <MessageBody msg={m} avatar={authorAvatars[m.authorDid]} onOpenProfile={onOpenProfile} onNotFound={setMessage} />
-            {currentDID() === m.authorDid && !m.deleted && (
-              <button type="button" className="secondary msg-delete" onClick={() => void handleDeleteMessage(m)}>
-                delete
-              </button>
-            )}
-            {m.inNews ? (
-              <VoteButton msg={m} onToggled={(voted) => void refresh(undefined, undefined, { uri: m.uri, voted })} onError={setMessage} />
-            ) : (
-              <ReactionBar
-                msg={m}
-                onToggled={(next) => void refresh(undefined, { uri: m.uri, emoji: next })}
-                onError={setMessage}
-              />
-            )}
+            <div className="msg-actions">
+              {/* No delete in news or its subtopics (vibe-topics #220):
+                  inNews is server-computed and true there. */}
+              {currentDID() === m.authorDid && !m.deleted && !m.inNews && (
+                <button type="button" className="secondary msg-delete" onClick={() => void handleDeleteMessage(m)}>
+                  delete
+                </button>
+              )}
+              {m.inNews ? (
+                <VoteButton msg={m} onToggled={(voted) => void refresh(undefined, undefined, { uri: m.uri, voted })} onError={setMessage} />
+              ) : (
+                <ReactionBar
+                  msg={m}
+                  onToggled={(next) => void refresh(undefined, { uri: m.uri, emoji: next })}
+                  onError={setMessage}
+                />
+              )}
+            </div>
             <ThreadBlock
               msg={m}
               avatars={authorAvatars}

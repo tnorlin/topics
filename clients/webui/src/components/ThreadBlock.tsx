@@ -80,7 +80,7 @@ export function ReplyItem({
           </span>
           {!folded && (
             <div className="thread-reply-body">
-              {deleted ? <p className="deleted-post">[deleted]</p> : <p>{r.content}</p>}
+              {deleted ? <p className="deleted-post">[deleted]</p> : <p className="msg-content">{r.content}</p>}
               {!deleted && (inNews ? (
                 <VoteButton msg={r} onToggled={onVote} onError={onError} />
               ) : (
@@ -438,7 +438,10 @@ export function ThreadBlock({
                 deleted={deleted}
                 highlight={r.uri === highlightUri}
                 highlightRef={highlighted}
-                canDelete={!deleted && !!me && (me === r.authorDid || canModerate)}
+                // In news or its subtopics (#220) only the author's
+                // self-delete is hidden; a moderator's delete stays
+                // (webui#100 R1 M1) — that is the moderation/tombstone path.
+                canDelete={!deleted && !!me && (canModerate || (me === r.authorDid && !msg.inNews))}
                 deleting={deleting === r.uri}
                 inNews={!!msg.inNews}
                 canModerate={canModerate}

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { APIError } from '../api'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { APIError, currentDID } from '../api'
 import { Link } from '../lib/router'
 import { AuthorAvatar } from './common'
 import {
@@ -7,6 +7,7 @@ import {
   buttonState,
   connect,
   disconnect,
+  findUserByHandle,
   getConnectionState,
   ignore,
   listConnected,
@@ -162,9 +163,82 @@ export function PersonRow({ person }: { person: Person }) {
   )
 }
 
-// ConnectionsSidebar is the left pane's connections list, with a badge
-// for requests waiting for the viewer that opens the requests page. It
-// re-reads after any connection change in this tab, and the badge polls.
+// UserSearch is the sidebar's find-a-user box (vibe-topics #213): with no
+// user search anywhere, a handle you only know by name was unreachable —
+// and connecting (then DMs) starts from a profile. A found user shows
+// with the usual ConnectButton; an unknown handle reads "no user", the
+// same answer the profiles endpoint gives for blocked or deleted ones.
+export function UserSearch() {
+  const [handle, setHandle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ person: Person | null; searched: string } | null>(null)
+  const [note, setNote] = useState('')
+
+  async function search(ev: FormEvent) {
+    ev.preventDefault()
+    const h = handle.trim().replace(/^@+/, '')
+    if (!h || busy) return
+    setBusy(true)
+    setNote('')
+    try {
+      const person = await findUserByHandle(h)
+      if (person && person.did === currentDID()) {
+        setResult(null)
+        setNote('that is your own handle')
+      } else {
+        setResult({ person, searched: h })
+      }
+    } catch (e) {
+      // Only a 404 becomes "no user" inside findUserByHandle; anything
+      // else (expired session, 5xx, network) must surface, not read as
+      // "no user" (webui#95 R1 m1).
+      setResult(null)
+      setNote(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="user-search">
+      <form onSubmit={(ev) => void search(ev)}>
+        <input
+          type="text"
+          value={handle}
+          onChange={(e) => {
+            setHandle(e.target.value)
+            // A found row must not outlive the input (webui#95 R1 n1).
+            setResult(null)
+          }}
+          placeholder="find by @handle"
+          aria-label="find a user by handle"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <button type="submit" disabled={busy || !handle.trim()}>
+          find
+        </button>
+      </form>
+      {result?.person && (
+        <div className="search-result">
+          <PersonRow person={result.person} />
+          <ConnectButton did={result.person.did} name={personName(result.person)} onError={setNote} />
+        </div>
+      )}
+      {result && !result.person && <p className="hint">no user @{result.searched}</p>}
+      {note && (
+        <p className="hint" role="alert">
+          {note}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ConnectionsSidebar is the left pane's find-a-user box (#213) and
+// connections list, with a badge for requests waiting for the viewer that
+// opens the requests page. It re-reads after any connection change in
+// this tab, and the badge polls.
 export function ConnectionsSidebar() {
   const [people, setPeople] = useState<Person[]>([])
   const [cursor, setCursor] = useState('')
@@ -245,6 +319,7 @@ export function ConnectionsSidebar() {
           </Link>
         )}
       </div>
+      <UserSearch />
       <ul className="sidebar-people">
         {people.map((p) => (
           <li key={p.did}>

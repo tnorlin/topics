@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 // The connection UI (vibe-topics #154): the profile button's four states
-// and what each action sends, the mutual row, the sidebar's list and
-// requests badge, and answering a request from its notification. The API
-// is mocked per path; the components run as is.
+// and what each action sends, the mutual row, the sidebar's list, find-a-user
+// box (#213) and requests badge, and answering a request from its
+// notification. The API is mocked per path; the components run as is.
 
 const OTHER = 'did:plc:other'
 type Call = { path: string; method: string; body?: unknown }
@@ -23,8 +23,12 @@ vi.mock('../api', async (orig) => {
       calls.push({ path, method, body: opts.body ? JSON.parse(String(opts.body)) : undefined })
       if (path.startsWith('/api/v1/connections/state')) return { did: OTHER, ...state }
       // Longest prefix first, so a cursor page can answer apart from page 1.
+      // An Error answer makes the call fail, like a 404 would.
       for (const [prefix, answer] of Object.entries(answers).sort((x, y) => y[0].length - x[0].length)) {
-        if (path.startsWith(prefix)) return answer
+        if (path.startsWith(prefix)) {
+          if (answer instanceof Error) throw answer
+          return answer
+        }
       }
       return {}
     }),
@@ -32,6 +36,7 @@ vi.mock('../api', async (orig) => {
 })
 
 const { RouterProvider } = await import('../lib/router')
+const { APIError } = await import('../api')
 const { ConnectButton, ConnectionsSidebar, MutualConnections } = await import('./Connections')
 const { NotificationsMenu } = await import('./NotificationsMenu')
 const { buttonState, CONNECTIONS_CHANGED } = await import('../lib/connections')
@@ -181,6 +186,104 @@ describe('ConnectionsSidebar', () => {
     answers['/api/v1/contacts'] = { contacts: [{ did: 'did:plc:c1', name: 'Cleo', roles: ['ROLE_USER'] }] }
     window.dispatchEvent(new Event(CONNECTIONS_CHANGED))
     expect(await screen.findByText('Cleo')).toBeTruthy()
+  })
+})
+
+describe('UserSearch (#213)', () => {
+  async function search(handle: string) {
+    render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
+    const input = await screen.findByLabelText('find a user by handle')
+    fireEvent.change(input, { target: { value: handle } })
+    fireEvent.click(screen.getByRole('button', { name: 'find' }))
+  }
+
+  it('finds a user by handle (a leading @ is stripped) and offers connect', async () => {
+    answers['/api/v1/profiles/handle/other.test'] = {
+      profile: { did: OTHER, handle: 'other.test', displayName: 'Other' },
+    }
+    await search('@other.test')
+    expect(await screen.findByText('Other')).toBeTruthy()
+    expect(calls.some((c) => c.path === '/api/v1/profiles/handle/other.test' && c.method === 'GET')).toBe(true)
+    // The result row carries the usual connect button, which sends the request.
+    fireEvent.click(await screen.findByRole('button', { name: 'connect' }))
+    await waitFor(() =>
+      expect(writes()).toContainEqual({
+        path: '/api/v1/connections',
+        method: 'POST',
+        body: { subjectDid: OTHER, roles: ['ROLE_USER'] },
+      }),
+    )
+  })
+
+  it('answers "no user" for an unknown (or blocked/deleted) handle', async () => {
+    answers['/api/v1/profiles/handle/ghost.test'] = new APIError(404, 'no such profile')
+    await search('ghost.test')
+    expect(await screen.findByText('no user @ghost.test')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'connect' })).toBeNull()
+  })
+
+  // webui#95 R1 M1: a dot-less name (@alice, the way posts write handles)
+  // is qualified through the server's handle-preview rule before lookup.
+  it('qualifies a dot-less @name via handle-preview and finds alice.<domain>', async () => {
+    answers['/api/auth/handle-preview?name=alice'] = { handle: 'alice.test' }
+    answers['/api/v1/profiles/handle/alice.test'] = {
+      profile: { did: OTHER, handle: 'alice.test', displayName: 'Alice' },
+    }
+    await search('@alice')
+    expect(await screen.findByText('Alice')).toBeTruthy()
+    expect(calls.some((c) => c.path === '/api/auth/handle-preview?name=alice')).toBe(true)
+    expect(calls.some((c) => c.path === '/api/v1/profiles/handle/alice.test')).toBe(true)
+  })
+
+  it('still tries the raw input when the qualified lookup misses', async () => {
+    answers['/api/auth/handle-preview?name=carol'] = { handle: 'carol.test' }
+    answers['/api/v1/profiles/handle/carol.test'] = new APIError(404, 'no such profile')
+    answers['/api/v1/profiles/handle/carol'] = {
+      profile: { did: OTHER, handle: 'carol', displayName: 'Carol' },
+    }
+    await search('carol')
+    expect(await screen.findByText('Carol')).toBeTruthy()
+    expect(calls.some((c) => c.path === '/api/v1/profiles/handle/carol')).toBe(true)
+  })
+
+  // webui#95 R1 m1: only a 404 reads as "no user"; other errors surface.
+  it('surfaces a server error instead of claiming "no user"', async () => {
+    answers['/api/v1/profiles/handle/bob.test'] = new APIError(500, 'boom')
+    await search('bob.test')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('boom')
+    expect(screen.queryByText('no user @bob.test')).toBeNull()
+  })
+
+  // webui#95 R1 n1: a found row does not outlive the input.
+  it('clears the result when the input is edited', async () => {
+    answers['/api/v1/profiles/handle/other.test'] = {
+      profile: { did: OTHER, handle: 'other.test', displayName: 'Other' },
+    }
+    render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
+    const input = await screen.findByLabelText('find a user by handle')
+    fireEvent.change(input, { target: { value: 'other.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'find' }))
+    expect(await screen.findByText('Other')).toBeTruthy()
+    fireEvent.change(input, { target: { value: 'other.testx' } })
+    expect(screen.queryByText('Other')).toBeNull()
+  })
+
+  it('refuses your own handle instead of offering connect', async () => {
+    answers['/api/v1/profiles/handle/me.test'] = {
+      profile: { did: 'did:plc:me', handle: 'me.test', displayName: 'Me' },
+    }
+    await search('me.test')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('that is your own handle')
+    expect(screen.queryByRole('button', { name: 'connect' })).toBeNull()
+  })
+
+  it('does not search on an empty input', async () => {
+    render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
+    await screen.findByLabelText('find a user by handle')
+    expect((screen.getByRole('button', { name: 'find' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(calls.some((c) => c.path.startsWith('/api/v1/profiles/handle/'))).toBe(false)
   })
 })
 

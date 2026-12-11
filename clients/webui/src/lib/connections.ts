@@ -1,4 +1,4 @@
-import { api } from '../api'
+import { APIError, api } from '../api'
 
 // Connections (vibe-topics #154; topics-api docs/api.md "Connections and
 // contacts"). The UI words map to the contract: a *request* is one
@@ -194,4 +194,50 @@ export async function listMutual(did: string, limit: number): Promise<Mutual> {
     avatars?: Record<string, string>
   }>(`/api/v1/connections/mutual?did=${encodeURIComponent(did)}&limit=${limit}`)
   return { count: Number(res.count ?? 0), people: withAvatars(res.connections, res.avatars) }
+}
+
+// findUserByHandle resolves a handle to a person for the sidebar's
+// find-a-user box (vibe-topics #213) — the only way to reach a user you
+// don't already know, since connecting (and then DMs) starts from a
+// profile. The handle endpoint answers 404 for unknown, deleted and
+// blocked handles alike (#161), so null covers every "can't show this
+// user" case and the box never learns which it was — but any other
+// error (expired session, 5xx, network) is rethrown, never read as
+// "no user" (webui#95 R1 m1).
+//
+// A dot-less input (@alice) is the way people are named in posts, not a
+// full handle: qualify it first through the server's own handle-preview
+// rule (the PDS's name rule + HANDLE_DOMAIN, #59 — the same endpoint
+// registration uses), then still try the raw input, so a dotted
+// handle from anywhere keeps working (webui#95 R1 M1).
+export async function findUserByHandle(input: string): Promise<Person | null> {
+  const tries: string[] = []
+  if (!input.includes('.')) {
+    try {
+      const res = await api<{ handle?: string }>(`/api/auth/handle-preview?name=${encodeURIComponent(input)}`)
+      if (res.handle) tries.push(res.handle)
+    } catch {
+      // No preview endpoint or it failed: fall through to the raw input.
+    }
+  }
+  tries.push(input)
+  for (const handle of tries) {
+    const person = await lookupByHandle(handle)
+    if (person) return person
+  }
+  return null
+}
+
+async function lookupByHandle(handle: string): Promise<Person | null> {
+  try {
+    const res = await api<{ profile?: { did: string; handle?: string; displayName?: string; avatar?: string } }>(
+      `/api/v1/profiles/handle/${encodeURIComponent(handle)}`,
+    )
+    const p = res.profile
+    if (!p?.did) return null
+    return { did: p.did, name: p.displayName || p.handle || '', avatar: p.avatar }
+  } catch (e) {
+    if (e instanceof APIError && e.status === 404) return null
+    throw e
+  }
 }

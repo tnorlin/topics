@@ -97,6 +97,38 @@ describe('deleting a reply', () => {
   })
 })
 
+// vibe-topics #220 + webui#100 R1 M1: in news or its subtopics (inNews) the
+// author's self-delete is hidden, but a moderator's delete stays — that is
+// the moderation/tombstone path.
+describe('delete in news (#220)', () => {
+  const renderNews = (canModerate: boolean) =>
+    render(
+      <ThreadBlock
+        msg={{ ...msg, inNews: true } as never}
+        avatars={{}}
+        onReplied={() => {}}
+        onError={() => {}}
+        onOpenProfile={() => {}}
+        initiallyExpanded
+        canModerate={canModerate}
+      />,
+    )
+
+  it('hides the author\'s self-delete in news', async () => {
+    await renderNews(false)
+    await flush()
+    expect(screen.getByText('my reply')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /delete/ })).toBeNull()
+  })
+
+  it('still offers delete to a moderator in news', async () => {
+    await renderNews(true)
+    await flush()
+    expect(screen.getByRole('button', { name: 'delete reply by Me' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'delete reply by Xena' })).toBeTruthy()
+  })
+})
+
 // #68 R1 W36: a moderator sees a blocked author's reply collapsed; its
 // delete button must not announce the name the collapse hides.
 describe('the delete label', () => {

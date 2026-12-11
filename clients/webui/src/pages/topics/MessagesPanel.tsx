@@ -93,18 +93,23 @@ export function MessagesPanel({
         <button type="submit">post</button>
       </form>
       <ul className="messages">
-        {messages.map((m) => (
+        {messages.map((m) => {
+          const me = currentDID()
+          const isMod = !!me && (me === openTopic.creator || moderators.includes(me || ''))
+          return (
           <li key={m.uri} className="msg">
             <BlockedCollapse blocked={m.authorBlocked}>
-              <AuthorAvatar name={m.authorName} avatar={authorAvatars[m.authorDid]} />
-              <AuthorName name={m.authorName} did={m.authorDid} onOpen={onOpenProfile} />
-              <PostTime createdAt={m.createdAt} />
+              <div className="msg-meta">
+                <AuthorAvatar name={m.authorName} avatar={authorAvatars[m.authorDid]} />
+                <AuthorName name={m.authorName} did={m.authorDid} onOpen={onOpenProfile} />
+                <PostTime createdAt={m.createdAt} />
+              </div>
               {m.deleted ? (
                 <p className="deleted-post">[deleted]</p>
               ) : (
                 <>
                   <PostHeader subject={m.subject} url={m.url} />
-                  <p>{m.content}</p>
+                  <p className="msg-content">{m.content}</p>
                   {m.hashtags && m.hashtags.length > 0 && (
                     <div className="tag-preview">
                       {m.hashtags.map((h) => (
@@ -117,25 +122,31 @@ export function MessagesPanel({
                 </>
               )}
             </BlockedCollapse>
-            {!m.deleted && currentDID() && (currentDID() === m.authorDid || currentDID() === openTopic.creator || moderators.includes(currentDID() || '')) && (
-              <button
-                type="button"
-                className="secondary msg-delete"
-                disabled={deleteBusy}
-                onClick={() => void onDeleteMessage(m)}
-              >
-                delete
-              </button>
-            )}
-            {m.inNews ? (
-              <VoteButton msg={m} onToggled={(voted) => onReload(m, { voted })} onError={setMessage} />
-            ) : (
-              <ReactionBar msg={m} onToggled={(next) => onReload(m, next)} onError={setMessage} />
-            )}
+            <div className="msg-actions">
+              {/* In news or its subtopics (inNews) only the author's
+                  self-delete is hidden (vibe-topics #220, webui#100 R1 M1);
+                  the creator/moderator delete stays — that is the
+                  moderation/tombstone path. */}
+              {!m.deleted && me && (isMod || (me === m.authorDid && !m.inNews)) && (
+                <button
+                  type="button"
+                  className="secondary msg-delete"
+                  disabled={deleteBusy}
+                  onClick={() => void onDeleteMessage(m)}
+                >
+                  delete
+                </button>
+              )}
+              {m.inNews ? (
+                <VoteButton msg={m} onToggled={(voted) => onReload(m, { voted })} onError={setMessage} />
+              ) : (
+                <ReactionBar msg={m} onToggled={(next) => onReload(m, next)} onError={setMessage} />
+              )}
+            </div>
             <ThreadBlock
               msg={m}
               avatars={authorAvatars}
-              canModerate={!!currentDID() && (currentDID() === openTopic.creator || moderators.includes(currentDID() || ''))}
+              canModerate={isMod}
               onOpenProfile={onOpenProfile}
               onReplied={(count) =>
                 setMessages((prev) => prev.map((x) => (x.uri === m.uri ? { ...x, replyCount: count } : x)))
@@ -143,7 +154,8 @@ export function MessagesPanel({
               onError={setMessage}
             />
           </li>
-        ))}
+          )
+        })}
         {messages.length === 0 && <li className="empty">no messages yet</li>}
       </ul>
       {nextCursor && (

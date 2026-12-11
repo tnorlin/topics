@@ -17,7 +17,7 @@ const skeleton = `
       <main class="content">
         <button class="new-posts">3 new posts</button>
         <div class="messages-panel">
-          <ul class="messages"><li class="msg"></li></ul>
+          <ul class="messages"><li class="msg"><p class="msg-content">post body</p><div class="post-url">https://example.com/x</div><ul class="thread-replies"><li class="thread-reply"><button class="fold-toggle">[−]</button><div class="thread-reply-body"><p class="msg-content">reply body</p></div></li></ul></li></ul>
           <button class="new-posts show-more">show more</button>
         </div>
         <div class="post-page"><ul class="messages"><li class="msg"></li></ul></div>
@@ -96,5 +96,43 @@ describe('post views fill the window (vibe-topics #74)', () => {
   // R1 F4: the sidebar stays reachable while the window scrolls the posts.
   it('keeps the sidebar in view', () => {
     expect(getComputedStyle(one('.sidebar')).position).toBe('sticky')
+  })
+})
+
+describe('post content formatting (vibe-topics #221)', () => {
+  it('keeps line breaks in post and reply bodies (pre-wrap, break anywhere)', () => {
+    const bodies = [...document.querySelectorAll<HTMLElement>('.msg-content')]
+    expect(bodies.length).toBeGreaterThanOrEqual(2)
+    for (const el of bodies) {
+      const cs = getComputedStyle(el)
+      expect(cs.whiteSpace, `${el.tagName}.${el.className}`).toBe('pre-wrap')
+      expect(cs.overflowWrap).toBe('anywhere')
+    }
+  })
+
+  // webui#100 R2 G1: a rebase once dropped the #215/#216 rules from
+  // styles.css silently. Pin them: nested-reply layout and the link-post
+  // subheader must survive any future rebase.
+  it('keeps the #215 thread and #216 link-post rules', () => {
+    expect(getComputedStyle(one('.thread-reply')).display).toBe('block')
+    expect(getComputedStyle(one('.thread-reply-body')).flexBasis).toBe('100%')
+    expect(getComputedStyle(one('.fold-toggle')).color).toBe('rgb(129, 161, 193)')
+    const url = getComputedStyle(one('.post-url'))
+    expect(url.fontStyle).toBe('italic')
+    expect(url.fontSize).toBe('0.8rem')
+  })
+
+  it('lays the post meta and actions out as rows', () => {
+    const panel = document.querySelector<HTMLElement>('.messages-panel')!
+    const li = panel.querySelector<HTMLElement>('li.msg')!
+    // The skeleton has no .msg-meta/.msg-actions markup; assert the rules
+    // exist and are flex rows by applying them to probes.
+    for (const cls of ['msg-meta', 'msg-actions']) {
+      const probe = document.createElement('div')
+      probe.className = cls
+      li.append(probe)
+      expect(getComputedStyle(probe).display, cls).toBe('flex')
+      probe.remove()
+    }
   })
 })

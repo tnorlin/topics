@@ -16,17 +16,19 @@ export function MessageBody({ msg, avatar, onOpenProfile, onNotFound }: {
 }) {
   return (
     <BlockedCollapse blocked={msg.authorBlocked}>
-      <AuthorAvatar name={msg.authorName} avatar={avatar} />
-      <AuthorName name={msg.authorName} did={msg.authorDid} onOpen={onOpenProfile} />
-      <PostTime createdAt={msg.createdAt} />
-      <span className="topic-ref"> in {msg.topicName}</span>
-      {msg.boosted && <span className="boost-ref"> · from your connections</span>}
+      <div className="msg-meta">
+        <AuthorAvatar name={msg.authorName} avatar={avatar} />
+        <AuthorName name={msg.authorName} did={msg.authorDid} onOpen={onOpenProfile} />
+        <PostTime createdAt={msg.createdAt} />
+        <span className="topic-ref"> in {msg.topicName}</span>
+        {msg.boosted && <span className="boost-ref"> · from your connections</span>}
+      </div>
       {msg.deleted ? (
         <p className="deleted-post">[deleted]</p>
       ) : (
         <>
           <PostHeader subject={msg.subject} url={msg.url} />
-          <p>{msg.content}</p>
+          <p className="msg-content">{msg.content}</p>
         </>
       )}
       {!msg.deleted && msg.mentions && msg.mentions.length > 0 && (

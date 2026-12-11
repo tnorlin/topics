@@ -77,6 +77,24 @@ describe('StreamPage', () => {
     await waitFor(() => expect(screen.getByText('post c')).toBeTruthy())
     expect(screen.getAllByText('post b')).toHaveLength(1)
   })
+
+  // vibe-topics #220: the delete button is for the author outside news;
+  // in news and its subtopics (inNews) it is hidden.
+  it('hides delete on my own post in news, keeps it outside news', async () => {
+    pages = {
+      '': {
+        messages: [post('mine', { authorDid: 'did:plc:me' }), post('news', { authorDid: 'did:plc:me', inNews: true })],
+        authorAvatars: {},
+        cursor: '',
+      },
+    }
+    renderStream()
+    await waitFor(() => expect(screen.getByText('post news')).toBeTruthy())
+    const deletes = screen.getAllByRole('button', { name: 'delete' })
+    expect(deletes).toHaveLength(1)
+    expect(deletes[0].closest('li')?.textContent).toContain('post mine')
+    expect(deletes[0].closest('li')?.textContent).not.toContain('post news')
+  })
 })
 
 // service#105 R1 note: the "new posts" banner counts posts, not reorders.
