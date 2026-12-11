@@ -103,6 +103,8 @@ describe('delete in the topic panel', () => {
         messagesHeading={{ current: null }}
         postSubject=""
         setPostSubject={() => {}}
+        postUrl=""
+        setPostUrl={() => {}}
         postContent=""
         setPostContent={() => {}}
         hashtags={[]}

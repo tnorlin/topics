@@ -111,6 +111,10 @@ export interface TopicMessage {
   // (vibe-topics #168): server-computed, the only source clients should
   // use for the vote/reaction switch.
   inNews?: boolean
+  // Optional link the post points at (vibe-topics #216): absolute
+  // http(s) URL, server-validated. When set, the subject renders as a
+  // link to it and the URL shows as a subheader. Stripped on tombstones.
+  url?: string
 }
 
 // Notifications (GET /api/v1/notifications): derived per-user events.

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { TopicMessage } from '../types'
 import { AuthorAvatar, AuthorName, MentionChips, PostTime } from './common'
+import { PostHeader } from './PostHeader'
 
 // MessageBody is a post's content as every list shows it: author, time,
 // topic, subject, text, mention chips and hashtag chips. The stream and
@@ -24,7 +25,7 @@ export function MessageBody({ msg, avatar, onOpenProfile, onNotFound }: {
         <p className="deleted-post">[deleted]</p>
       ) : (
         <>
-          {msg.subject && <strong className="subject">{msg.subject}</strong>}
+          <PostHeader subject={msg.subject} url={msg.url} />
           <p>{msg.content}</p>
         </>
       )}

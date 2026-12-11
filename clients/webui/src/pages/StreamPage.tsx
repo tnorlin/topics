@@ -260,6 +260,9 @@ export function StreamPage({
           done()
         }}
         onSettled={(uri) => setOptimistic((prev) => prev.filter((x) => x.uri !== uri))}
+        // #217: with a topic filter open (?topic=…&uri=…, possibly a
+        // subtopic), the composer preselects that topic.
+        prefillTopic={filter?.kind === 'topic' ? { uri: filter.uri, name: filter.value } : undefined}
       />
       <p className="hint">posts from your subscribed topics, ordered by your topic rank, then recent posts from your connections, then recency</p>
       {newCount > 0 && !filter && (

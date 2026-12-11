@@ -1,6 +1,7 @@
 import { currentDID } from '../../api'
 import type { Topic, TopicMessage } from '../../types'
 import { AuthorAvatar, AuthorName, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
+import { PostHeader } from '../../components/PostHeader'
 import { ThreadBlock } from '../../components/ThreadBlock'
 import { BlockedCollapse } from '../../components/MessageBody'
 
@@ -13,6 +14,8 @@ export function MessagesPanel({
   messagesHeading,
   postSubject,
   setPostSubject,
+  postUrl,
+  setPostUrl,
   postContent,
   setPostContent,
   hashtags,
@@ -35,6 +38,8 @@ export function MessagesPanel({
   messagesHeading: React.RefObject<HTMLHeadingElement>
   postSubject: string
   setPostSubject: (v: string) => void
+  postUrl: string
+  setPostUrl: (v: string) => void
   postContent: string
   setPostContent: (v: string) => void
   hashtags: string[]
@@ -65,6 +70,12 @@ export function MessagesPanel({
           value={postSubject}
           onChange={(e) => setPostSubject(e.target.value)}
         />
+        <input
+          placeholder="link url (optional) — https://…"
+          value={postUrl}
+          onChange={(e) => setPostUrl(e.target.value)}
+          inputMode="url"
+        />
         <textarea
           placeholder="content — use #hashtags to make it searchable"
           value={postContent}
@@ -92,7 +103,7 @@ export function MessagesPanel({
                 <p className="deleted-post">[deleted]</p>
               ) : (
                 <>
-                  {m.subject && <strong className="subject">{m.subject}</strong>}
+                  <PostHeader subject={m.subject} url={m.url} />
                   <p>{m.content}</p>
                   {m.hashtags && m.hashtags.length > 0 && (
                     <div className="tag-preview">

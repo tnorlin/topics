@@ -204,6 +204,8 @@ describe('collapsed posts outside MessageBody', () => {
         messagesHeading={{ current: null }}
         postSubject=""
         setPostSubject={() => {}}
+        postUrl=""
+        setPostUrl={() => {}}
         postContent=""
         setPostContent={() => {}}
         hashtags={[]}

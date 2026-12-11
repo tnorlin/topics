@@ -233,6 +233,8 @@ export function TopicsPage({
           messagesHeading={panel.messagesHeading}
           postSubject={panel.postSubject}
           setPostSubject={panel.setPostSubject}
+          postUrl={panel.postUrl}
+          setPostUrl={panel.setPostUrl}
           postContent={panel.postContent}
           setPostContent={panel.setPostContent}
           hashtags={panel.hashtags}

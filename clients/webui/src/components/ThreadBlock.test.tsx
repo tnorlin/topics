@@ -20,21 +20,36 @@ const page3 = { uri: 'at://did:plc:z/app.vibe.post/r6', cid: 'c6', topicUri: msg
 
 type Page = { messages: unknown[]; cursor?: string }
 // Cursor-aware mock: no-cursor fetches consume a queue of first pages,
-// cursor fetches resolve from a map — like the server.
+// cursor fetches resolve from a map — like the server. Nested threads
+// (parentUri = a reply's URI) resolve from nestedPages.
 let firstPages: Page[] = []
 let cursorPages: Record<string, Page> = {}
+let nestedPages: Record<string, Page> = {}
+let nestedFetches = 0
 let postReplyUri = ''
 let gate: Promise<void> | null = null
+
+let lastPostBody: Record<string, unknown> | null = null
 
 vi.mock('../api', async (orig) => {
   const real = await orig<typeof import('../api')>()
   return {
     ...real,
     api: vi.fn(async (path: string, opts: RequestInit = {}) => {
-      if (path === '/api/v1/messages' && opts.method === 'POST') return { message: { uri: postReplyUri } }
+      if (path === '/api/v1/messages' && opts.method === 'POST') {
+        lastPostBody = JSON.parse(String(opts.body))
+        return { message: { uri: postReplyUri } }
+      }
       if (path.startsWith('/api/v1/messages?')) {
         if (gate) await gate
-        const cursor = new URLSearchParams(path.split('?')[1]).get('cursor')
+        const q = new URLSearchParams(path.split('?')[1])
+        const cursor = q.get('cursor')
+        const parent = q.get('parentUri')
+        // Nested threads fetch by the reply's own URI (vibe-topics #215).
+        if (parent && parent !== msg.uri) {
+          nestedFetches++
+          return nestedPages[parent] ?? { messages: [], cursor: '' }
+        }
         if (cursor) return cursorPages[cursor] ?? { messages: [], cursor: '' }
         return firstPages.length > 1 ? firstPages.shift() : firstPages[0]
       }
@@ -69,11 +84,20 @@ async function expand() {
   expect(screen.getByText('existing reply')).toBeTruthy()
 }
 
+// The first "reply" button is the top-level composer's; each rendered
+// comment has its own (vibe-topics #215).
+function topReplyButton() {
+  return screen.getAllByRole('button', { name: 'reply' })[0]
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   firstPages = [{ messages: [existing] }]
   cursorPages = {}
+  nestedPages = {}
+  nestedFetches = 0
   postReplyUri = ''
+  lastPostBody = null
   gate = null
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -88,11 +112,12 @@ describe('ThreadBlock', () => {
     await expand()
     postReplyUri = mine.uri
     firstPages = [{ messages: [existing] }, { messages: [existing, mine] }]
-    fireEvent.click(screen.getByRole('button', { name: 'reply' }))
+    fireEvent.click(topReplyButton())
     fireEvent.change(screen.getByPlaceholderText(/reply to/), { target: { value: 'my own reply' } })
     fireEvent.click(screen.getByRole('button', { name: 'post reply' }))
     await flush(2000)
     expect(screen.getByText('my own reply', { selector: 'ul.thread-replies p' })).toBeTruthy()
+    expect(lastPostBody).toMatchObject({ replyTo: msg.uri })
   })
 
   it('shows an incoming reply while the thread stays expanded (#180)', async () => {
@@ -157,5 +182,83 @@ describe('ThreadBlock', () => {
     const btn = screen.getByRole('button', { name: 'show more replies' }) as HTMLButtonElement
     expect(btn.disabled).toBe(false)
     expect(btn.textContent).toBe('show more replies')
+  })
+
+  // vibe-topics #215: any comment can be answered — its own reply composer
+  // posts with replyTo set to the comment's URI.
+  it('replies to a comment, not just to the post (#215)', async () => {
+    renderBlock()
+    await expand()
+    // The comment's own reply button is the second "reply" button.
+    const commentReply = screen.getAllByRole('button', { name: 'reply' })[1]
+    fireEvent.click(commentReply)
+    fireEvent.change(screen.getByPlaceholderText(/reply to/), { target: { value: 'a reply to a comment' } })
+    fireEvent.click(screen.getByRole('button', { name: 'post reply' }))
+    await flush(2000)
+    expect(lastPostBody).toMatchObject({ replyTo: existing.uri, content: 'a reply to a comment' })
+  })
+
+  // #215: a comment with its own replies shows a nested "N replies" toggle
+  // that loads the subthread (parentUri = the comment).
+  it('expands a nested subthread under a comment (#215)', async () => {
+    const withChild = { ...existing, replyCount: 1 }
+    firstPages = [{ messages: [withChild] }]
+    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
+    renderBlock()
+    await expand()
+    // Exact name: the outer toggle now reads "hide 1 reply".
+    fireEvent.click(screen.getByRole('button', { name: '1 reply' }))
+    await flush()
+    expect(screen.getByText('nested child reply', { selector: 'ul.thread-replies ul.thread-replies p' })).toBeTruthy()
+  })
+
+  // #215: fold collapses a comment's whole subtree (body + nested thread);
+  // unfold brings it back.
+  it('folds and unfolds a comment thread (#215)', async () => {
+    const withChild = { ...existing, replyCount: 1 }
+    firstPages = [{ messages: [withChild] }]
+    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
+    renderBlock()
+    await expand()
+    fireEvent.click(screen.getByRole('button', { name: '1 reply' }))
+    await flush()
+    expect(screen.getByText('nested child reply')).toBeTruthy()
+    // Fold the comment (its own toggle is the first; the child has one too):
+    // the body unmounts, the nested subtree hides but stays mounted, and
+    // the hint shows.
+    fireEvent.click(screen.getAllByRole('button', { name: 'fold thread' })[0])
+    expect(screen.queryByText('existing reply')).toBeNull()
+    expect(screen.getByText(/folded · 1 reply/)).toBeTruthy()
+    expect(screen.getByText('nested child reply').closest('.thread-subtree')?.hasAttribute('hidden')).toBe(true)
+    // Unfold: the body is back and the subthread is visible again without
+    // a refetch (it stayed mounted).
+    fireEvent.click(screen.getAllByRole('button', { name: /unfold thread/ })[0])
+    expect(screen.getByText('existing reply')).toBeTruthy()
+    expect(screen.getByText('nested child reply').closest('.thread-subtree')?.hasAttribute('hidden')).toBe(false)
+  })
+
+  // webui#98 R1 m3: a folded subtree's poll stops firing; unfolding runs one
+  // refresh so replies that arrived while folded show up.
+  it('pauses the nested poll while folded and refreshes once on unfold (m3)', async () => {
+    const withChild = { ...existing, replyCount: 1 }
+    firstPages = [{ messages: [withChild] }]
+    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
+    renderBlock()
+    await expand()
+    fireEvent.click(screen.getByRole('button', { name: '1 reply' }))
+    await flush()
+    const afterExpand = nestedFetches
+    expect(afterExpand).toBeGreaterThan(0)
+    // Fold the comment: ticks must not hit the nested thread anymore.
+    fireEvent.click(screen.getAllByRole('button', { name: 'fold thread' })[0])
+    await flush(36_000) // three poll ticks
+    expect(nestedFetches).toBe(afterExpand)
+    // Unfold: exactly one refresh fires.
+    fireEvent.click(screen.getAllByRole('button', { name: /unfold thread/ })[0])
+    await flush()
+    expect(nestedFetches).toBe(afterExpand + 1)
   })
 })

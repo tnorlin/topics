@@ -29,6 +29,7 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
   const [moreBusy, setMoreBusy] = useState(false)
   const messagesSeq = useRef(0)
   const [postSubject, setPostSubject] = useState('')
+  const [postUrl, setPostUrl] = useState('')
   const [postContent, setPostContent] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
   // moderators: the open topic's appointed moderators (vibe-topics #87),
@@ -194,6 +195,9 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
   async function handlePost(e: React.FormEvent, topic: Topic) {
     e.preventDefault()
     if (!postSubject.trim() && !postContent.trim()) return
+    // #216: the optional link URL — the server validates and rejects a
+    // bad value; send the key only when set.
+    const url = postUrl.trim()
     try {
       await api('/api/v1/messages', {
         method: 'POST',
@@ -201,9 +205,11 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
           topicUri: topic.uri,
           subject: postSubject.trim(),
           content: postContent.trim(),
+          ...(url ? { url } : {}),
         }),
       })
       setPostSubject('')
+      setPostUrl('')
       setPostContent('')
       if (openTopic) void openTopicMessages(openTopic)
     } catch (e) {
@@ -225,6 +231,8 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
     moreBusy,
     postSubject,
     setPostSubject,
+    postUrl,
+    setPostUrl,
     postContent,
     setPostContent,
     deleteBusy,

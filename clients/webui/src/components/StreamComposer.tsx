@@ -11,23 +11,55 @@ function selectAll(el: HTMLInputElement) {
   el.setSelectionRange(0, el.value.length)
 }
 
+// resolvePrefill (#217): the topic to preselect on expand — the open topic
+// first, always. With a URI (the ?topic= link carries it exactly because
+// names are unique only per parent, #193 W53), match by URI or preselect a
+// synthetic entry for it (the server validates at post time) — NEVER fall
+// back to a name match, which could pick a same-named topic elsewhere
+// (webui#98 R4 M5). Without a URI, match by name. Only then the last used
+// topic, else null (the caller falls back to the top-ranked one); the open
+// topic must also outrank last-used (webui#98 R3 M4).
+function resolvePrefill(
+  prefillTopic: { uri?: string; name: string } | undefined,
+  list: Topic[],
+): Topic | null {
+  const want = prefillTopic
+  let pre: Topic | undefined
+  if (want?.uri) {
+    pre =
+      list.find((t) => t.uri === want.uri) ??
+      { uri: want.uri, cid: '', name: want.name, description: '', creator: '', createdAt: '', subscriberCount: 0 }
+  } else if (want?.name) {
+    pre = list.find((t) => t.name.toLowerCase() === want.name.toLowerCase())
+  }
+  if (pre) return pre
+  const last = localStorage.getItem('vibe.lastTopic')
+  return (last && list.find((t) => t.uri === last)) || null
+}
+
 // One-line input at the top of the stream; focusing expands it into the full
 // post form. The topic field is a text input with autocomplete over available
 // topics; when the user has no subscriptions it explains that subscribing is
 // required before posting, instead of showing a picker that cannot succeed.
+// prefillTopic (vibe-topics #217): the topic currently open (e.g. the
+// stream's ?topic= filter, possibly a subtopic) — the form preselects it
+// instead of the top-ranked topic.
 export function StreamComposer({
   onPosted,
   setMessage,
   onOptimistic,
   onSettled,
+  prefillTopic,
 }: {
   onPosted: (awaitUri?: string) => Promise<void>
   setMessage: (m: string | null) => void
   onOptimistic: (m: TopicMessage, done: () => void) => void
   onSettled: (uri: string) => void
+  prefillTopic?: { uri?: string; name: string }
 }) {
   const [expanded, setExpanded] = useState(false)
   const [subject, setSubject] = useState('')
+  const [url, setUrl] = useState('')
   const [content, setContent] = useState('')
 
   const [topics, setTopics] = useState<Topic[]>([])
@@ -40,6 +72,12 @@ export function StreamComposer({
   // selects the whole name, so typing replaces the preselected topic
   // instead of inserting before it; later clicks place the caret.
   const focusClick = useRef(false)
+  // #217: the prefill is resolved from the CURRENT prefillTopic (webui#98
+  // R1 M1), so a filter change after mount re-preselects. manualPick marks
+  // a hand-picked/typed topic, which a filter change must not clear.
+  const prefillKey = prefillTopic ? (prefillTopic.uri ?? `name:${prefillTopic.name}`) : ''
+  const manualPick = useRef(false)
+  const lastPrefillKey = useRef(prefillKey)
 
   // subscribed topics first, then the rest, each group by rank then name
   const bySub = (a: Topic, b: Topic) => {
@@ -70,7 +108,8 @@ export function StreamComposer({
           ),
           api<{ ranks: TopicRank[] }>('/api/v1/ranks/topics').catch(() => ({ ranks: [] as TopicRank[] })),
         ])
-        setTopics((topicRes.topics || []).map(topicFromWire))
+        const list = (topicRes.topics || []).map(topicFromWire)
+        setTopics(list)
         setSubscribedUris((subRes.subscriptions || []).map((s) => s.topicUri))
         const rankMap: Record<string, number> = {}
         for (const r of rankRes.ranks || []) rankMap[r.topicUri] = r.rank
@@ -81,15 +120,36 @@ export function StreamComposer({
     })()
   }, [])
 
-  // pre-select the top-ranked topic on expand
+  // #217: the open topic (the prefill prop) changed after mount, e.g. the
+  // stream filter moved from ?topic=family to ?topic=news. Drop an
+  // AUTOMATIC selection so the next expand re-resolves against the new
+  // prefill; a topic picked by hand survives (webui#98 R1 M1).
   useEffect(() => {
-    if (expanded && !selected && orderedTopics.length > 0) {
-      setSelected(orderedTopics[0])
-      setTopicInput(orderedTopics[0].name)
+    if (prefillKey === lastPrefillKey.current) return
+    lastPrefillKey.current = prefillKey
+    if (!manualPick.current) {
+      setSelected(null)
+      setTopicInput('')
     }
-  }, [expanded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefillKey])
+
+  // Pre-select the prefill/last-used topic on expand, else the top-ranked
+  // one. Re-runs when the topic list lands or the prefill changes. The
+  // topicInput guard keeps a fast typist's manual entry from being
+  // overwritten when the list arrives late (webui#98 R1 n2).
+  useEffect(() => {
+    // manualPick bails too: clearing the field by hand (backspace/cut)
+    // must not refill it at once (webui#98 R2 M3).
+    if (!expanded || selected || manualPick.current || topicInput !== '' || orderedTopics.length === 0) return
+    const t = resolvePrefill(prefillTopic, topics) ?? orderedTopics[0]
+    setSelected(t)
+    setTopicInput(t.name)
+    // selected/topicInput are deps so the effect re-runs after a prefill
+    // change clears the automatic selection (webui#98 R1 M1).
+  }, [expanded, topics, prefillKey, selected, topicInput]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function pickTopic(t: Topic) {
+    manualPick.current = true
     setSelected(t)
     setTopicInput(t.name)
     setPickerOpen(false)
@@ -106,6 +166,9 @@ export function StreamComposer({
       return
     }
     if (!subject.trim() && !content.trim()) return
+    // #216: the optional link URL — trimmed here; the server validates
+    // (http/https, length-capped) and rejects a bad value.
+    const postUrl = url.trim()
     const optimistic: TopicMessage = {
       uri: 'pending-' + Date.now(),
       cid: '',
@@ -117,6 +180,7 @@ export function StreamComposer({
       authorName: currentHandle() || '',
       subject: subject.trim(),
       content: content.trim(),
+      url: postUrl || undefined,
       hashtags: extractHashtags(content),
       createdAt: new Date().toISOString(),
     }
@@ -131,11 +195,20 @@ export function StreamComposer({
           topicUri: selected.uri,
           subject: subject.trim(),
           content: content.trim(),
+          ...(postUrl ? { url: postUrl } : {}),
         }),
       })
       localStorage.setItem('vibe.lastTopic', selected.uri)
       setSubject('')
+      setUrl('')
       setContent('')
+      // The next post follows the open topic again, not the topic this
+      // post happened to use (webui#98 R2 m4): reset the manual-pick
+      // flag and clear the selection so the next expand re-resolves the
+      // prefill (the last-used fallback still wins without an open topic).
+      manualPick.current = false
+      setSelected(null)
+      setTopicInput('')
       setExpanded(false)
       await onPosted(optimistic.uri)
     } catch (e2) {
@@ -172,6 +245,12 @@ export function StreamComposer({
         onChange={(e) => setSubject(e.target.value)}
         autoFocus
       />
+      <input
+        placeholder="link url (optional) — https://…"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        inputMode="url"
+      />
       <textarea
         placeholder="content — use #hashtags to make it searchable"
         value={content}
@@ -193,6 +272,7 @@ export function StreamComposer({
             placeholder="topic (type to search…)"
             value={topicInput}
             onChange={(e) => {
+              manualPick.current = true
               setTopicInput(e.target.value)
               setSelected(null)
               setPickerOpen(true)

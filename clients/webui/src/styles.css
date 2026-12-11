@@ -132,6 +132,11 @@ textarea {
   font-size: 0.8rem;
 }
 .msg .subject { display: block; margin-top: 0.2rem; }
+/* Link post (vibe-topics #216): the header links to the URL, shown as an
+   italic small subheader underneath. */
+a.subject-link { color: inherit; text-decoration: none; }
+a.subject-link:hover { text-decoration: underline; }
+.post-url { font-style: italic; font-size: 0.8rem; color: #9aa3b2; word-break: break-all; }
 .hint { color: #9aa3b2; font-size: 0.85rem; margin: 0.25rem 0; }
 .topic-ref { color: #7ea0f0; font-size: 0.85rem; }
 .sys-badge {
@@ -291,8 +296,20 @@ textarea {
   list-style: none; padding: 0.25rem 0 0.25rem 0.75rem; margin: 0.25rem 0 0;
   border-left: 2px solid #3b4252;
 }
-.thread-reply { display: flex; gap: 0.4rem; padding: 0.25rem 0; }
+/* Nested threads (vibe-topics #215) indent one more level per depth. */
+.thread-replies .thread-replies { margin-left: 0.5rem; }
+.thread-reply { display: block; padding: 0.25rem 0; }
+.thread-reply-head { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.thread-reply-meta { display: inline-flex; gap: 0.4rem; align-items: center; }
+/* The body wraps to its own full-width line under the meta row. */
+.thread-reply-body { flex-basis: 100%; margin-left: 1.4rem; }
 .thread-reply p { margin: 0.1rem 0 0; }
+.fold-toggle {
+  background: none; border: none; padding: 0.1rem 0.2rem; flex: none;
+  color: #81a1c1; cursor: pointer; font-size: 0.8rem;
+}
+.fold-toggle:hover { color: #4c7dff; }
+.fold-hint { margin-left: 0.4rem; }
 
 /* Author avatar thumbnails on messages */
 .avatar-thumb {

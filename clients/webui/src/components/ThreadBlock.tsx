@@ -1,13 +1,129 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
+import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
-import { AuthorAvatar, AuthorName, PostTime, VoteButton } from './common'
+import { AuthorAvatar, AuthorName, PostTime, ReactionBar, VoteButton } from './common'
 import { BlockedCollapse } from './MessageBody'
 
 // Cadence for re-fetching an expanded thread (vibe-topics #180); matches
 // the stream's 12 s poll.
 const THREAD_POLL_MS = 12_000
+
+// ReplyItem renders one comment in a thread (vibe-topics #215): its header
+// carries a fold toggle that collapses the whole subtree, the body gets a
+// vote button (news) or reaction bar (elsewhere), and a nested ThreadBlock
+// gives the comment its own "N replies" toggle and reply composer — so any
+// comment can be answered, at any depth.
+export function ReplyItem({
+  r,
+  avatars,
+  deleted,
+  highlight,
+  highlightRef,
+  canDelete,
+  deleting,
+  inNews,
+  canModerate,
+  onOpenProfile,
+  onError,
+  onDelete,
+  onVote,
+  onReaction,
+  onChildCount,
+}: {
+  r: TopicMessage
+  avatars: Record<string, string>
+  deleted: boolean
+  highlight: boolean
+  highlightRef: React.Ref<HTMLLIElement>
+  canDelete: boolean
+  deleting: boolean
+  inNews: boolean
+  canModerate: boolean
+  onOpenProfile: (did: string) => void
+  onError: (m: string) => void
+  onDelete: () => void
+  onVote: (voted: boolean) => void
+  onReaction: (emoji: string) => void
+  // onChildCount reports this comment's own reply count (its nested
+  // ThreadBlock saw the whole thread), so the parent list can keep the
+  // fold toggle's count fresh.
+  onChildCount: (count: number) => void
+}) {
+  const [folded, setFolded] = useState(false)
+  const count = r.replyCount ?? 0
+  return (
+    <li
+      ref={highlight ? highlightRef : undefined}
+      className={`thread-reply${highlight ? ' highlighted' : ''}${folded ? ' folded' : ''}`}
+    >
+      <div className="thread-reply-head">
+        <button
+          type="button"
+          className="fold-toggle"
+          onClick={() => setFolded((f) => !f)}
+          aria-expanded={!folded}
+          aria-label={folded ? `unfold thread, ${count} ${count === 1 ? 'reply' : 'replies'}` : 'fold thread'}
+          title={folded ? 'unfold' : 'fold'}
+        >
+          {folded ? '[+]' : '[−]'}
+        </button>
+        {/* One BlockedCollapse for meta AND body, so a blocked author's
+            reply shows a single collapse hint (#161). The fold and delete
+            actions stay outside it, like every other moderation action. */}
+        <BlockedCollapse blocked={r.authorBlocked}>
+          <span className="thread-reply-meta">
+            <AuthorAvatar name={r.authorName} avatar={avatars[r.authorDid]} />
+            <AuthorName name={r.authorName} did={r.authorDid} onOpen={onOpenProfile} />
+            <PostTime createdAt={r.createdAt} />
+          </span>
+          {!folded && (
+            <div className="thread-reply-body">
+              {deleted ? <p className="deleted-post">[deleted]</p> : <p>{r.content}</p>}
+              {!deleted && (inNews ? (
+                <VoteButton msg={r} onToggled={onVote} onError={onError} />
+              ) : (
+                <ReactionBar msg={r} onToggled={onReaction} onError={onError} />
+              ))}
+            </div>
+          )}
+        </BlockedCollapse>
+        {canDelete && (
+          <button
+            type="button"
+            className="secondary msg-delete"
+            disabled={deleting}
+            // The label mustn't name an author the collapse hides
+            // (#68 R1 W36), nor read "by [deleted]".
+            aria-label={r.authorBlocked || !r.authorName ? 'delete this reply' : `delete reply by ${r.authorName}`}
+            onClick={onDelete}
+          >
+            {deleting ? 'deleting…' : 'delete'}
+          </button>
+        )}
+      </div>
+      {folded && count > 0 && (
+        <span className="hint fold-hint">
+          folded · {count} {count === 1 ? 'reply' : 'replies'}
+        </span>
+      )}
+      {/* The nested thread stays mounted while folded (hidden), so its
+          expanded state and loaded pages survive an unfold. */}
+      <div className="thread-subtree" hidden={folded}>
+        <ThreadBlock
+          msg={r}
+          avatars={avatars}
+          onReplied={onChildCount}
+          onError={onError}
+          onOpenProfile={onOpenProfile}
+          canModerate={canModerate}
+          paused={folded}
+        />
+      </div>
+    </li>
+  )
+}
 
 // ThreadBlock renders a message's inline thread: the "N replies" toggle,
 // the expanded replies (fetched via the parentUri filter, oldest first,
@@ -22,6 +138,7 @@ export function ThreadBlock({
   highlightUri,
   scrollToHighlight = true,
   canModerate = false,
+  paused = false,
 }: {
   msg: TopicMessage
   avatars: Record<string, string>
@@ -41,6 +158,10 @@ export function ThreadBlock({
   // topic panel knows that; elsewhere a reply's author can still delete
   // their own.
   canModerate?: boolean
+  // paused (vibe-topics #215, webui#98 R1 m3): a folded ancestor passes
+  // this so the subtree's poll stops firing while hidden; unpausing runs
+  // one refresh.
+  paused?: boolean
 }) {
   const [expanded, setExpanded] = useState(initiallyExpanded)
   const [replies, setReplies] = useState<TopicMessage[]>([])
@@ -67,6 +188,12 @@ export function ThreadBlock({
   const loadingRef = useRef(false)
   const postingRef = useRef(false)
   const pagedRef = useRef(false)
+  // pausedRef mirrors paused for the interval callback (its closure would
+  // see stale state).
+  const pausedRef = useRef(paused)
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
   // Derived via useMemo so parent-feed refreshes propagate without
   // rebuilding the map on every unrelated render (e.g. keystrokes).
   const avatarMap = useMemo(
@@ -74,7 +201,7 @@ export function ThreadBlock({
     [avatars, threadAvatars],
   )
 
-  async function loadThread(append: boolean, awaitVote?: { uri: string; voted: boolean }) {
+  async function loadThread(append: boolean, awaitToggle?: { uri: string; voted?: boolean; emoji?: string }) {
     const cur = ++seq.current
     setLoading(true)
     loadingRef.current = true
@@ -85,10 +212,13 @@ export function ThreadBlock({
           `/api/v1/messages?topicUri=${encodeURIComponent(msg.topicUri)}&parentUri=${encodeURIComponent(msg.uri)}&limit=50${cursorParam}`,
         )
       let res = await fetchPage()
-      // Same firehose hop as reactions/votes on the main lists (#168 R2-1):
-      // poll until the voted reply's state settles.
-      if (awaitVote && !append) {
-        const page = await pollVote(async () => ({ messages: (await fetchPage()).messages }), awaitVote.uri, awaitVote.voted, { firstPage: { messages: res.messages } })
+      // Same firehose hop as votes/reactions on the main lists (#168 R2-1,
+      // #177): poll until the toggled reply's state settles.
+      if (awaitToggle && !append) {
+        const fetchMessages = async () => ({ messages: (await fetchPage()).messages })
+        const page = awaitToggle.emoji !== undefined
+          ? await pollReaction(fetchMessages, awaitToggle.uri, awaitToggle.emoji, { firstPage: { messages: res.messages } })
+          : await pollVote(fetchMessages, awaitToggle.uri, !!awaitToggle.voted, { firstPage: { messages: res.messages } })
         res = { ...res, messages: page.messages }
       }
       if (cur !== seq.current) return
@@ -165,14 +295,23 @@ export function ThreadBlock({
   useEffect(() => {
     if (!expanded) return
     const t = window.setInterval(() => {
-      // Skip while a loadThread/post-reply fetch is in flight (W34), and
-      // in hidden tabs — the stream poll gates on visibility the same way.
-      if (loadingRef.current || postingRef.current) return
+      // Skip while a loadThread/post-reply fetch is in flight (W34), while
+      // a folded ancestor has paused this subtree (webui#98 R1 m3), and in
+      // hidden tabs — the stream poll gates on visibility the same way.
+      if (loadingRef.current || postingRef.current || pausedRef.current) return
       if (document.visibilityState !== 'visible') return
       void pollThread()
     }, THREAD_POLL_MS)
     return () => window.clearInterval(t)
   }, [expanded, msg.uri, msg.topicUri]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Unpausing an expanded, loaded thread runs one refresh, so unfolding a
+  // folded comment picks up replies that arrived while it was hidden.
+  const wasPaused = useRef(paused)
+  useEffect(() => {
+    if (wasPaused.current && !paused && expanded && loaded) void pollThread()
+    wasPaused.current = paused
+  }, [paused, expanded, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scroll the highlighted reply into view the first time it renders,
   // and never again: "more" pages and the post-reply poll loop also
@@ -292,36 +431,26 @@ export function ThreadBlock({
           {replies.map((r) => {
             const deleted = r.deleted || deletedHere.has(r.uri)
             return (
-              <li
+              <ReplyItem
                 key={r.uri}
-                ref={r.uri === highlightUri ? highlighted : undefined}
-                className={`thread-reply${r.uri === highlightUri ? ' highlighted' : ''}`}
-              >
-                <BlockedCollapse blocked={r.authorBlocked}>
-                  <AuthorAvatar name={r.authorName} avatar={avatarMap[r.authorDid]} />
-                  <div>
-                    <AuthorName name={r.authorName} did={r.authorDid} onOpen={onOpenProfile} />
-                    <PostTime createdAt={r.createdAt} />
-                    {deleted ? <p className="deleted-post">[deleted]</p> : <p>{r.content}</p>}
-                    {!deleted && msg.inNews && (
-                      <VoteButton msg={r} onToggled={(voted) => void loadThread(false, { uri: r.uri, voted })} onError={onError} />
-                    )}
-                  </div>
-                </BlockedCollapse>
-                {!deleted && me && (me === r.authorDid || canModerate) && (
-                  <button
-                    type="button"
-                    className="secondary msg-delete"
-                    disabled={deleting !== null}
-                    // The label mustn't name an author the collapse hides
-                    // (#68 R1 W36), nor read "by [deleted]".
-                    aria-label={r.authorBlocked || !r.authorName ? 'delete this reply' : `delete reply by ${r.authorName}`}
-                    onClick={() => void deleteReply(r)}
-                  >
-                    {deleting === r.uri ? 'deleting…' : 'delete'}
-                  </button>
-                )}
-              </li>
+                r={r}
+                avatars={avatarMap}
+                deleted={deleted}
+                highlight={r.uri === highlightUri}
+                highlightRef={highlighted}
+                canDelete={!deleted && !!me && (me === r.authorDid || canModerate)}
+                deleting={deleting === r.uri}
+                inNews={!!msg.inNews}
+                canModerate={canModerate}
+                onOpenProfile={onOpenProfile}
+                onError={onError}
+                onDelete={() => void deleteReply(r)}
+                onVote={(voted) => void loadThread(false, { uri: r.uri, voted })}
+                onReaction={(emoji) => void loadThread(false, { uri: r.uri, emoji })}
+                onChildCount={(count) =>
+                  setReplies((prev) => prev.map((x) => (x.uri === r.uri ? { ...x, replyCount: count } : x)))
+                }
+              />
             )
           })}
         </ul>
