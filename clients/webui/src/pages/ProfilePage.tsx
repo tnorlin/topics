@@ -13,6 +13,15 @@ import {
   type PasskeyInfo,
 } from '../lib/passkey'
 import { useAuth } from '../context/AuthContext'
+import {
+  addTrustedMediaHost,
+  getMediaAutoload,
+  getTrustedMediaHosts,
+  normalizeMediaHostInput,
+  removeTrustedMediaHost,
+  setMediaAutoload,
+  type MediaAutoload,
+} from '../lib/mediaSettings'
 
 // ---------- Profile page (/profile, also /settings) ----------
 
@@ -28,6 +37,15 @@ export function ProfilePage() {
   // Danger zone (#79): deleting the account needs the handle typed back,
   // so a misclick or a borrowed session can't do it silently.
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // Viewer media settings (#228): click-to-load default, per-viewer
+  // auto-load opt-in and trusted media hosts.
+  const [mediaAutoload, setMediaAutoloadState] = useState<MediaAutoload>(() => getMediaAutoload())
+  const [trustedHosts, setTrustedHosts] = useState<string[]>(() => getTrustedMediaHosts())
+  const [trustedInput, setTrustedInput] = useState('')
+  const handleRemoveTrustedHost = (h: string) => {
+    removeTrustedMediaHost(h)
+    setTrustedHosts(getTrustedMediaHosts())
+  }
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
   // Change password (vibe-topics #148 M1): both passwords cross the edge,
@@ -340,6 +358,58 @@ export function ProfilePage() {
           )}
         </div>
       )}
+      <div className="media-settings">
+        <h2>media</h2>
+        <p className="hint">
+          Post media is hosted by each post's author and loaded directly from their host — topics
+          never proxies it. To keep that from leaking your IP and reading times to media hosts,
+          media loads only when you click it unless you opt in below. Video and audio always require
+          a click unless you choose "always".
+        </p>
+        <label>
+          auto-load media from
+          <select
+            value={mediaAutoload}
+            onChange={(e) => {
+              const v = e.target.value as MediaAutoload
+              setMediaAutoload(v)
+              setMediaAutoloadState(v)
+            }}
+          >
+            <option value="never">never (click to load)</option>
+            <option value="trusted">trusted hosts only</option>
+            <option value="always">always</option>
+          </select>
+        </label>
+        <p className="hint">trusted hosts (auto-load images from these hosts):</p>
+        {trustedHosts.length === 0 && <p className="hint">none</p>}
+        {trustedHosts.map((h) => (
+          <span key={h} className="tag-chip">
+            {h}{' '}
+            <button type="button" className="secondary" onClick={() => handleRemoveTrustedHost(h)}>
+              remove
+            </button>
+          </span>
+        ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            // normalizeMediaHostInput punycodes IDN and strips scheme/path;
+            // invalid input is rejected, not stored.
+            if (!normalizeMediaHostInput(trustedInput)) return
+            addTrustedMediaHost(trustedInput)
+            setTrustedHosts(getTrustedMediaHosts())
+            setTrustedInput('')
+          }}
+        >
+          <input
+            placeholder="add a trusted host — e.g. myzone.b-cdn.net"
+            value={trustedInput}
+            onChange={(e) => setTrustedInput(e.target.value)}
+          />
+          <button type="submit">add host</button>
+        </form>
+      </div>
       <div className="danger-zone">
         <h2>danger zone</h2>
         <p className="hint">

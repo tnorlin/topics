@@ -609,3 +609,13 @@ fieldset.visibility legend { padding: 0; font-size: 0.85rem; opacity: 0.8; }
 .dm-composer textarea { flex: 1; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #2a2f3a; background: #161a22; color: inherit; font: inherit; resize: vertical; }
 .dm-safety { margin-top: 1rem; color: #9aa3b2; }
 .dm-safety-number { display: grid; grid-template-columns: repeat(4, auto); gap: 0.25rem 0.9rem; justify-content: start; font-size: 1rem; margin: 0.5rem 0; color: #e6e9ef; }
+/* Post media attachments (vibe-topics #224/#228): hosted on the author's own
+   host, click-to-load by default. */
+.media-attachment { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; max-width: 100%; }
+.media-embed { max-width: 100%; max-height: 70vh; border-radius: 8px; background: #10131a; display: block; }
+.media-load { align-self: flex-start; font-size: 0.85rem; padding: 0.3rem 0.7rem; border-radius: 8px; border: 1px solid #2a2f3a; background: #1d222c; color: #9fc1ff; cursor: pointer; }
+.media-load:hover { background: #23324d; }
+.media-settings { margin-top: 1.5rem; }
+.media-settings select { margin-left: 0.5rem; }
+.media-settings .tag-chip button { margin-left: 0.4rem; }
+.media-load-wrap { max-width: 100%; }

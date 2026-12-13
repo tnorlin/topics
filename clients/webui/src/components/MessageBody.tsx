@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { TopicMessage } from '../types'
 import { AuthorAvatar, AuthorName, MentionChips, PostTime } from './common'
+import { MediaAttachment } from './MediaAttachment'
 import { PostHeader } from './PostHeader'
 
 // MessageBody is a post's content as every list shows it: author, time,
@@ -29,6 +30,7 @@ export function MessageBody({ msg, avatar, onOpenProfile, onNotFound }: {
         <>
           <PostHeader subject={msg.subject} url={msg.url} />
           <p className="msg-content">{msg.content}</p>
+          <MediaAttachment media={msg.media} />
         </>
       )}
       {!msg.deleted && msg.mentions && msg.mentions.length > 0 && (

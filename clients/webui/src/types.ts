@@ -115,6 +115,28 @@ export interface TopicMessage {
   // http(s) URL, server-validated. When set, the subject renders as a
   // link to it and the URL shows as a subheader. Stripped on tombstones.
   url?: string
+  // Media attached to the post (vibe-topics #224/#226): references to media
+  // hosted on the AUTHOR's own host. The platform never fetches or proxies
+  // these bytes; the browser loads them directly from that host, so they
+  // render click-to-load by default (viewer setting) with no referrer.
+  // Stripped on tombstones.
+  media?: MediaRef[]
+}
+
+// A media reference on the author's own host (vibe-topics #224/#226).
+// Mirrors api MediaRef: integer width/height (ATProto records have no
+// floats), 0 = unknown. Server-validated as strings only (https, public
+// host, no credentials) — the client must still treat the URI as
+// untrusted when embedding.
+export interface MediaRef {
+  uri: string
+  mimeType: string
+  alt?: string
+  width?: number
+  height?: number
+  // Optional lowercase hex sha256; only verifiable client-side when the
+  // host allows cross-origin reads.
+  sha256?: string
 }
 
 // Notifications (GET /api/v1/notifications): derived per-user events.

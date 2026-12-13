@@ -168,7 +168,10 @@ describe('link payload wrap', () => {
     const stored = await wrapLinkPayload(secret, did, payload)
     const opened = await unwrapLinkPayload(secret, did, stored)
     expect(opened).toEqual({ v: 1, identity })
-    expect(JSON.stringify(opened)).not.toMatch(/backup|key|wrap/i)
+    // Assert on the keys, not the stringified value: identity is random
+    // base64 and can contain /backup|key|wrap/i by chance, which flaked
+    // this assertion (vibe-topics #218).
+    expect(Object.keys(opened).sort()).toEqual(['identity', 'v'])
     const other = await wrapLinkPayload(secret, did, { v: 2, identity } as unknown as LinkPayload)
     await expect(unwrapLinkPayload(secret, did, other)).rejects.toThrow(/version 2/)
   })
