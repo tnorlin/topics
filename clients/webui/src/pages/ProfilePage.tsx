@@ -46,6 +46,14 @@ export function ProfilePage() {
     removeTrustedMediaHost(h)
     setTrustedHosts(getTrustedMediaHosts())
   }
+  const handleAddTrustedHost = () => {
+    // normalizeMediaHostInput punycodes IDN and strips scheme/path;
+    // invalid input is rejected, not stored.
+    if (!normalizeMediaHostInput(trustedInput)) return
+    addTrustedMediaHost(trustedInput)
+    setTrustedHosts(getTrustedMediaHosts())
+    setTrustedInput('')
+  }
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
   // Change password (vibe-topics #148 M1): both passwords cross the edge,
@@ -391,24 +399,27 @@ export function ProfilePage() {
             </button>
           </span>
         ))}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            // normalizeMediaHostInput punycodes IDN and strips scheme/path;
-            // invalid input is rejected, not stored.
-            if (!normalizeMediaHostInput(trustedInput)) return
-            addTrustedMediaHost(trustedInput)
-            setTrustedHosts(getTrustedMediaHosts())
-            setTrustedInput('')
-          }}
-        >
+        {/* Not a <form>: this section sits inside the profile <form>, and a
+            nested form's submit would bubble to handleSave (profile save).
+            A div + type="button" keeps the add local (#228 bug report). */}
+        <div className="trusted-host-add">
           <input
             placeholder="add a trusted host — e.g. myzone.b-cdn.net"
             value={trustedInput}
             onChange={(e) => setTrustedInput(e.target.value)}
+            onKeyDown={(e) => {
+              // isComposing: an IME's Enter confirms the composition, not the
+              // input (#105 R1 n1).
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                handleAddTrustedHost()
+              }
+            }}
           />
-          <button type="submit">add host</button>
-        </form>
+          <button type="button" onClick={handleAddTrustedHost}>
+            add host
+          </button>
+        </div>
       </div>
       <div className="danger-zone">
         <h2>danger zone</h2>

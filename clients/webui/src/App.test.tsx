@@ -118,6 +118,33 @@ describe('delete account (danger zone)', () => {
   })
 })
 
+// webui#105 R1 m1 (regression): the trusted-host "add host" control lives
+// inside the profile <form>; clicking it must add the chip WITHOUT submitting
+// the outer form (on main the nested form's submit bubbled to handleSave).
+// jsdom doesn't do implicit submission on synthetic Enter, so the click case
+// is the one that guards the bubbling.
+describe('profile media settings trusted hosts (webui#105)', () => {
+  it('add host adds the chip and never submits the profile form', async () => {
+    const { screen } = await import('@testing-library/react')
+    const { container, findByPlaceholderText, findByRole } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.my-topics-link')).not.toBeNull())
+    fireEvent.click(container.querySelector('.handle-link')!)
+    await screen.findByText('danger zone')
+    const outer = container.querySelector('form.create-form')!
+    let submits = 0
+    outer.addEventListener('submit', () => submits++)
+    fireEvent.change(await findByPlaceholderText(/add a trusted host/), {
+      target: { value: 'CDN.Example.COM' },
+    })
+    fireEvent.click(await findByRole('button', { name: 'add host' }))
+    // The chip appears, normalized to the bare lowercase host.
+    await screen.findByText(/cdn\.example\.com/)
+    expect(submits).toBe(0)
+    // handleSave never ran (it would complain about the empty roles list).
+    expect(screen.queryByText('select at least one role')).toBeNull()
+  })
+})
+
 // vibe-topics #200: signed-in users find the source of the running
 // release in the settings menu (the sign-in and register pages carry the
 // same link for everyone else).
