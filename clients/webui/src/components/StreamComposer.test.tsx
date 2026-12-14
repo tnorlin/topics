@@ -261,3 +261,124 @@ describe('StreamComposer url field (#216)', () => {
     expect(lastPost).not.toHaveProperty('url')
   })
 })
+
+// vibe-topics #228: media attached via the compose picker is sent in
+// PostToTopicRequest.media (author-hosted references, never proxied), and
+// omitted when empty.
+describe('StreamComposer media picker (#228)', () => {
+  beforeEach(() => {
+    localStorageMem.clear()
+    lastPost = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('x', {
+            status: 206,
+            headers: { 'content-range': 'bytes 0-0/1000', 'content-type': 'image/jpeg' },
+          }),
+      ),
+    )
+    class FakeImage {
+      naturalWidth = 800
+      naturalHeight = 600
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_v: string) {
+        setTimeout(() => this.onload?.(), 0)
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    // restore the module-scope localStorage stub for any later tests
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => localStorageMem.get(k) ?? null,
+      setItem: (k: string, v: string) => void localStorageMem.set(k, v),
+      removeItem: (k: string) => void localStorageMem.delete(k),
+      clear: () => localStorageMem.clear(),
+    })
+  })
+
+  it('sends attached media with the post', async () => {
+    render(<StreamComposer onPosted={async () => {}} setMessage={() => {}} onOptimistic={() => {}} onSettled={() => {}} />)
+    fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
+    fireEvent.click(screen.getByRole('button', { name: /attach media/ }))
+    fireEvent.change(await screen.findByPlaceholderText(/media url/), {
+      target: { value: 'https://cdn.example.com/pic.jpg' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'check & add' }))
+    await screen.findByText(/cdn\.example\.com · image\/jpeg · 800×600/)
+    fireEvent.change(screen.getByPlaceholderText('subject'), { target: { value: 'media post' } })
+    fireEvent.change(screen.getByPlaceholderText(/content/), { target: { value: 'body' } })
+    fireEvent.click(screen.getByRole('button', { name: 'post' }))
+    await waitFor(() =>
+      expect(lastPost).toMatchObject({
+        subject: 'media post',
+        topicUri: 'at://sys/app.vibe.topic/news',
+        media: [{ uri: 'https://cdn.example.com/pic.jpg', mimeType: 'image/jpeg', width: 800, height: 600 }],
+      }),
+    )
+  })
+
+  it('omits the media key when nothing is attached', async () => {
+    render(<StreamComposer onPosted={async () => {}} setMessage={() => {}} onOptimistic={() => {}} onSettled={() => {}} />)
+    fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
+    fireEvent.change(screen.getByPlaceholderText('subject'), { target: { value: 'plain' } })
+    fireEvent.change(screen.getByPlaceholderText(/content/), { target: { value: 'body' } })
+    fireEvent.click(screen.getByRole('button', { name: 'post' }))
+    await waitFor(() => expect(lastPost).toMatchObject({ subject: 'plain' }))
+    expect(lastPost).not.toHaveProperty('media')
+  })
+})
+
+// webui#107 R1 M1: the media picker renders inside the composer <form>;
+// Enter in a picker input must not implicitly submit the post (the #105 bug
+// class, but publishing). jsdom doesn't do implicit submission, so assert
+// the keydown default is prevented AND no POST went out.
+describe('StreamComposer picker Enter guard (#107 R1 M1)', () => {
+  beforeEach(() => {
+    localStorageMem.clear()
+    lastPost = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('x', { status: 206, headers: { 'content-range': 'bytes 0-0/1000', 'content-type': 'image/jpeg' } })),
+    )
+    class FakeImage {
+      naturalWidth = 800
+      naturalHeight = 600
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_v: string) {
+        setTimeout(() => this.onload?.(), 0)
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => localStorageMem.get(k) ?? null,
+      setItem: (k: string, v: string) => void localStorageMem.set(k, v),
+      removeItem: (k: string) => void localStorageMem.delete(k),
+      clear: () => localStorageMem.clear(),
+    })
+  })
+
+  it('Enter in the picker url input is prevented and does not post', async () => {
+    render(<StreamComposer onPosted={async () => {}} setMessage={() => {}} onOptimistic={() => {}} onSettled={() => {}} />)
+    fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
+    fireEvent.change(await screen.findByPlaceholderText('subject'), { target: { value: 'draft' } })
+    fireEvent.change(screen.getByPlaceholderText(/content/), { target: { value: 'body' } })
+    fireEvent.click(screen.getByRole('button', { name: /attach media/ }))
+    const urlInput = await screen.findByPlaceholderText(/media url/)
+    fireEvent.change(urlInput, { target: { value: 'https://cdn.example.com/pic.jpg' } })
+    expect(fireEvent.keyDown(urlInput, { key: 'Enter' })).toBe(false)
+    // give any (buggy) implicit submission a chance to fire
+    await new Promise((r) => setTimeout(r, 50))
+    expect(lastPost).toBeNull()
+  })
+})

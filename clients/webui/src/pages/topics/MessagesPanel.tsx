@@ -1,6 +1,7 @@
 import { currentDID } from '../../api'
-import type { Topic, TopicMessage } from '../../types'
+import type { MediaRef, Topic, TopicMessage } from '../../types'
 import { AuthorAvatar, AuthorName, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
+import { MediaPicker } from '../../components/MediaPicker'
 import { PostHeader } from '../../components/PostHeader'
 import { ThreadBlock } from '../../components/ThreadBlock'
 import { BlockedCollapse } from '../../components/MessageBody'
@@ -18,6 +19,8 @@ export function MessagesPanel({
   setPostUrl,
   postContent,
   setPostContent,
+  postMedia,
+  setPostMedia,
   hashtags,
   onPost,
   messages,
@@ -42,6 +45,8 @@ export function MessagesPanel({
   setPostUrl: (v: string) => void
   postContent: string
   setPostContent: (v: string) => void
+  postMedia: MediaRef[]
+  setPostMedia: (v: MediaRef[]) => void
   hashtags: string[]
   onPost: (e: React.FormEvent, topic: Topic) => void
   messages: TopicMessage[]
@@ -90,6 +95,11 @@ export function MessagesPanel({
             ))}
           </div>
         )}
+        <MediaPicker
+          media={postMedia}
+          onChange={setPostMedia}
+          onLinkUrl={(u) => setPostUrl(u)}
+        />
         <button type="submit">post</button>
       </form>
       <ul className="messages">

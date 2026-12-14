@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APIError, api, clearSession, currentDID, getToken, logout, setSession } from './api'
+import { getPickerToken, storePickerToken } from './lib/mediaPicker'
 
 // #128 review W2–W5: the refresh-on-401 flow against a mock fetch with
 // PDS/BFF semantics (rotation, 429 floor, 401 = dead cookie, grace-shaped
@@ -232,6 +233,18 @@ describe('logout (#128 W4)', () => {
     await logout()
     expect(getToken()).toBeNull()
     clearSession()
+  })
+
+  // webui#107 R1 m3: the compose picker's storage token belongs to the
+  // account — clearSession (logout, account delete, cross-tab clear) must
+  // wipe it from memory and every store.
+  it('clearSession also clears the media picker token', () => {
+    storePickerToken('sekrit', 'device')
+    expect(getPickerToken()).toBe('sekrit')
+    clearSession()
+    expect(getPickerToken()).toBe('')
+    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBeNull()
+    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
   })
 })
 

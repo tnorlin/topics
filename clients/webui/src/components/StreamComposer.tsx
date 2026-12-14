@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { APIError, api, currentDID, currentHandle } from '../api'
-import type { Topic, TopicMessage, TopicRank } from '../types'
+import type { MediaRef, Topic, TopicMessage, TopicRank } from '../types'
 import { byRankThenName, extractHashtags, extractMentions, topicFromWire } from '../lib/topics'
 import { MentionChips } from './common'
+import { MediaPicker } from './MediaPicker'
 
 // selectAll selects an input's whole value. setSelectionRange rather than
 // select(), which iOS Safari ignores from focus and click handlers (#63
@@ -61,6 +62,9 @@ export function StreamComposer({
   const [subject, setSubject] = useState('')
   const [url, setUrl] = useState('')
   const [content, setContent] = useState('')
+  // #228: media references attached via the picker (hosted on the author's
+  // own host; the platform never proxies them).
+  const [media, setMedia] = useState<MediaRef[]>([])
 
   const [topics, setTopics] = useState<Topic[]>([])
   const [subscribedUris, setSubscribedUris] = useState<string[]>([])
@@ -181,6 +185,7 @@ export function StreamComposer({
       subject: subject.trim(),
       content: content.trim(),
       url: postUrl || undefined,
+      media: media.length > 0 ? media : undefined,
       hashtags: extractHashtags(content),
       createdAt: new Date().toISOString(),
     }
@@ -196,12 +201,14 @@ export function StreamComposer({
           subject: subject.trim(),
           content: content.trim(),
           ...(postUrl ? { url: postUrl } : {}),
+          ...(media.length > 0 ? { media } : {}),
         }),
       })
       localStorage.setItem('vibe.lastTopic', selected.uri)
       setSubject('')
       setUrl('')
       setContent('')
+      setMedia([])
       // The next post follows the open topic again, not the topic this
       // post happened to use (webui#98 R2 m4): reset the manual-pick
       // flag and clear the selection so the next expand re-resolves the
@@ -266,6 +273,7 @@ export function StreamComposer({
         </div>
       )}
       {mentions.length > 0 && <MentionChips mentions={mentions} />}
+      <MediaPicker media={media} onChange={setMedia} onLinkUrl={(u) => setUrl(u)} />
       <div className="composer-row">
         <div className="topic-picker">
           <input

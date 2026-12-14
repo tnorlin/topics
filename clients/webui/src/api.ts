@@ -1,4 +1,5 @@
 import type { ListRegistrationsResponse, ReviewRegistrationResponse } from './types'
+import { clearPickerToken } from './lib/mediaPicker'
 
 const TOKEN_KEY = 'vibe.token'
 
@@ -32,6 +33,10 @@ export function clearSession(): void {
   sessionStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem('vibe.did')
   sessionStorage.removeItem('vibe.handle')
+  // The compose picker's storage token belongs to the account too — it must
+  // not survive sign-out into the next account on this tab/device
+  // (webui#107 R1 m3).
+  clearPickerToken()
 }
 
 export function currentHandle(): string | null {

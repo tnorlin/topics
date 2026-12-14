@@ -107,6 +107,8 @@ describe('delete in the topic panel', () => {
         setPostUrl={() => {}}
         postContent=""
         setPostContent={() => {}}
+        postMedia={[]}
+        setPostMedia={() => {}}
         hashtags={[]}
         onPost={() => {}}
         messages={[post]}

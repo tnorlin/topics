@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { APIError, api, deleteMessage } from '../../api'
-import type { AuthorAvatars, Topic, TopicMessage } from '../../types'
+import type { AuthorAvatars, MediaRef, Topic, TopicMessage } from '../../types'
 import { extractHashtags } from '../../lib/topics'
 import { pollReaction } from '../../lib/reactions'
 import { pollVote } from '../../lib/votes'
@@ -31,6 +31,8 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
   const [postSubject, setPostSubject] = useState('')
   const [postUrl, setPostUrl] = useState('')
   const [postContent, setPostContent] = useState('')
+  // #228: media references attached via the picker (author-hosted, never proxied).
+  const [postMedia, setPostMedia] = useState<MediaRef[]>([])
   const [deleteBusy, setDeleteBusy] = useState(false)
   // moderators: the open topic's appointed moderators (vibe-topics #87),
   // so they get the delete action the creator has (#174).
@@ -206,11 +208,13 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
           subject: postSubject.trim(),
           content: postContent.trim(),
           ...(url ? { url } : {}),
+          ...(postMedia.length > 0 ? { media: postMedia } : {}),
         }),
       })
       setPostSubject('')
       setPostUrl('')
       setPostContent('')
+      setPostMedia([])
       if (openTopic) void openTopicMessages(openTopic)
     } catch (e) {
       setMessage(e instanceof APIError ? e.message : 'post failed')
@@ -235,6 +239,8 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
     setPostUrl,
     postContent,
     setPostContent,
+    postMedia,
+    setPostMedia,
     deleteBusy,
     hashtags,
     openTopicMessages,

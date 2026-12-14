@@ -237,6 +237,8 @@ export function TopicsPage({
           setPostUrl={panel.setPostUrl}
           postContent={panel.postContent}
           setPostContent={panel.setPostContent}
+          postMedia={panel.postMedia}
+          setPostMedia={panel.setPostMedia}
           hashtags={panel.hashtags}
           onPost={(e, topic) => void panel.handlePost(e, topic)}
           messages={panel.messages}
