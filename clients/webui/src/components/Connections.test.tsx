@@ -359,25 +359,113 @@ describe('NotificationsMenu connection events', () => {
   })
 })
 
-// R1 W19: the server pages over every circle, so a page can filter to
-// nothing while later pages still hold user-circle rows.
+// #173: the server filters by role=ROLE_USER and pages over that subset,
+// so the sidebar reads exactly one page — no client-side fill loop anymore
+// (R1 W19's fill is gone; the row filter stays as a guard for an older
+// service that ignores role=).
 describe('filtered pages', () => {
-  it('the sidebar reads on past a page that filters to nothing', async () => {
-    answers['/api/v1/contacts?limit=25'] = { contacts: [{ did: 'did:plc:p1', name: 'Pro', roles: ['ROLE_PROFESSIONAL'] }], cursor: 'c1' }
-    answers['/api/v1/contacts?limit=25&cursor=c1'] = { contacts: [{ did: 'did:plc:u1', name: 'Uma', roles: ['ROLE_USER'] }] }
+  it('the sidebar asks for the user circle and reads exactly one page', async () => {
+    answers['/api/v1/contacts'] = { contacts: [{ did: 'did:plc:u1', name: 'Uma', roles: ['ROLE_USER'] }], cursor: 'c1' }
     render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
     expect(await screen.findByText('Uma')).toBeTruthy()
-    expect(screen.queryByText('no connections yet')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'show more' })).toBeNull()
+    const pages = calls.filter((c) => c.path.startsWith('/api/v1/contacts?'))
+    expect(pages).toHaveLength(1)
+    expect(pages[0].path).toContain('role=ROLE_USER')
+    // a "show more" follows the cursor over the filtered subset
+    expect(screen.queryByRole('button', { name: 'show more' })).toBeTruthy()
   })
 
-  it('the badge shows while requests go on past the pages read', async () => {
-    const empty = { requests: [{ did: 'did:plc:x', name: 'X', roles: ['ROLE_RECRUITER'] }], cursor: 'more' }
+  it('a non-user row from an older service is still filtered client-side', async () => {
+    answers['/api/v1/contacts'] = { contacts: [{ did: 'did:plc:p1', name: 'Pro', roles: ['ROLE_PROFESSIONAL'] }] }
+    render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
+    expect(await screen.findByText('no connections yet')).toBeTruthy()
+    expect(screen.queryByText('Pro')).toBeNull()
+  })
+
+  it('the badge shows while requests go on past the page read', async () => {
+    const empty = { requests: [], cursor: 'more' }
     answers['/api/v1/connections/incoming'] = empty
     render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
     const badge = await screen.findByRole('link', { name: 'connection requests' })
     expect(badge.textContent).toBe('+')
-    const pages = calls.filter((c) => c.path.startsWith('/api/v1/connections/incoming')).length
-    expect(pages).toBe(4)
+    const pages = calls.filter((c) => c.path.startsWith('/api/v1/connections/incoming'))
+    expect(pages).toHaveLength(1)
+    expect(pages[0].path).toContain('role=ROLE_USER')
+  })
+})
+
+describe('#172 pendingRoles on request notifications', () => {
+  const rowWith = (pendingRoles?: string[]) => ({
+    notifications: [
+      {
+        uri: 'connection_request:at://r',
+        kind: 'connection_request',
+        actorDid: 'did:plc:r1',
+        actorName: 'Rex',
+        subjectUri: 'did:plc:r1',
+        eventUri: 'at://r',
+        createdAt: '1',
+        seen: false,
+        ...(pendingRoles ? { pendingRoles } : {}),
+      },
+    ],
+    unreadCount: '1',
+  })
+  const open = async () => {
+    render(<NotificationsMenu onOpenProfile={() => {}} onOpenProfilePage={() => {}} onOpenPost={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'notifications' }))
+    await screen.findByRole('button', { name: 'wants to connect' })
+  }
+  const stateCalls = () => calls.filter((c) => c.path.startsWith('/api/v1/connections/state'))
+
+  it('shows the actions from pendingRoles alone — no per-row state reads on open', async () => {
+    answers['/api/v1/notifications?'] = rowWith(['ROLE_USER'])
+    state = { incomingRoles: ['ROLE_USER'] } // would matter only for the fallback
+    await open()
+    expect(await screen.findByRole('button', { name: 'connect back with Rex' })).toBeTruthy()
+    expect(stateCalls()).toHaveLength(0)
+  })
+
+  it('accept with pendingRoles fetches the pair state lazily (once) and keeps other circles', async () => {
+    answers['/api/v1/notifications?'] = rowWith(['ROLE_USER'])
+    state = { outgoingRoles: ['ROLE_PROFESSIONAL'] }
+    await open()
+    expect(stateCalls()).toHaveLength(0)
+    fireEvent.click(await screen.findByRole('button', { name: 'connect back with Rex' }))
+    expect(await screen.findByText('connected')).toBeTruthy()
+    await waitFor(() => expect(writes().some((c) => c.path === '/api/v1/connections')).toBe(true))
+    expect(stateCalls()).toHaveLength(1) // the lazy read behind the accept
+    expect(writes().find((c) => c.path === '/api/v1/connections')?.body).toEqual({
+      subjectDid: 'did:plc:r1',
+      roles: ['ROLE_PROFESSIONAL', 'ROLE_USER'],
+    })
+  })
+
+  it('offers no actions when only another circle is pending, still without state reads', async () => {
+    answers['/api/v1/notifications?'] = rowWith(['ROLE_PROFESSIONAL'])
+    state = { incomingRoles: ['ROLE_USER'] } // the fallback would show buttons; pendingRoles says no
+    await open()
+    expect(screen.queryByRole('button', { name: 'connect back with Rex' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'ignore the request from Rex' })).toBeNull()
+    expect(stateCalls()).toHaveLength(0)
+  })
+
+  it('falls back to per-row state reads when the field is absent (older service)', async () => {
+    answers['/api/v1/notifications?'] = rowWith(undefined)
+    state = { incomingRoles: ['ROLE_USER'] }
+    await open()
+    expect(await screen.findByRole('button', { name: 'connect back with Rex' })).toBeTruthy()
+    expect(stateCalls().length).toBeGreaterThan(0)
+  })
+})
+
+describe('#173 role= filter on the listings', () => {
+  it('the sidebar asks the server for the user circle on contacts and incoming', async () => {
+    answers['/api/v1/contacts'] = { contacts: [{ did: 'did:plc:c1', name: 'Cleo', roles: ['ROLE_USER'] }] }
+    answers['/api/v1/connections/incoming'] = { requests: [] }
+    render(<RouterProvider><ConnectionsSidebar /></RouterProvider>)
+    expect(await screen.findByText('Cleo')).toBeTruthy()
+    expect(calls.some((c) => c.path.startsWith('/api/v1/contacts?') && c.path.includes('role=ROLE_USER'))).toBe(true)
+    expect(calls.some((c) => c.path.startsWith('/api/v1/connections/incoming?') && c.path.includes('role=ROLE_USER'))).toBe(true)
   })
 })

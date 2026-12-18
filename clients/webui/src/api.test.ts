@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APIError, api, clearSession, currentDID, getToken, logout, setSession } from './api'
 import { getPickerToken, storePickerToken } from './lib/mediaPicker'
@@ -292,4 +292,471 @@ describe('Retry-After on APIError (#81 O1; the PDS sends none today, this is rea
     const err2 = (await api('/api/v1/x').catch((e: unknown) => e)) as APIError
     expect(err2.retryAfterMs).toBeUndefined()
   })
+})
+
+// #210: client-side timeouts on api() — a hung connection rejects with a
+// readable Timeout APIError (the UI's catch shows it instead of an
+// eternal "loading…"), and the abort force-closes the socket.
+describe('api() timeouts (#210)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // A fetch that never resolves unless its signal aborts (a hung socket).
+  function hangingFetch(): ReturnType<typeof mockFetch> {
+    return mockFetch(
+      (_path, init) =>
+        new Promise<Response>((_res, rej) => {
+          init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+        }),
+    )
+  }
+
+  it('rejects with a readable Timeout APIError when the default 30 s elapse', async () => {
+    hangingFetch()
+    const p = api('/api/v1/x')
+    const assertion = expect(p).rejects.toMatchObject({
+      status: 0,
+      code: 'Timeout',
+      message: 'request timed out after 30 s',
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+  })
+
+  it('honours a per-call timeoutMs override', async () => {
+    hangingFetch()
+    const p = api('/api/v1/x', { timeoutMs: 5_000 })
+    const assertion = expect(p).rejects.toMatchObject({ code: 'Timeout', message: 'request timed out after 5 s' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    await assertion
+  })
+
+  it('aborts the underlying fetch — the zombie socket is force-closed', async () => {
+    let seenSignal: AbortSignal | undefined
+    mockFetch(
+      (_path, init) => {
+        seenSignal = init?.signal ?? undefined
+        return new Promise<Response>((_res, rej) => {
+          init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+        })
+      },
+    )
+    const p = api('/api/v1/x')
+    const assertion = expect(p).rejects.toMatchObject({ code: 'Timeout' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+    expect(seenSignal?.aborted).toBe(true)
+  })
+
+  it('the listInbox long-poll gets 45 s, not the 30 s default', async () => {
+    hangingFetch()
+    let settled = ''
+    const p = api('/xrpc/app.vibe.dm.listInbox', { method: 'POST', body: '{}' }).then(
+      () => {
+        settled = 'ok'
+      },
+      (e: unknown) => {
+        settled = (e as APIError).code ?? 'err'
+      },
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(settled).toBe('') // still waiting at the default budget
+    await vi.advanceTimersByTimeAsync(15_000)
+    await p
+    expect(settled).toBe('Timeout')
+  })
+
+  it('the backup xrpc doors get the 7 min transfer budget, not the default', async () => {
+    hangingFetch()
+    let settled = ''
+    const p = api('/xrpc/app.vibe.dm.getBackup', { method: 'POST', body: '{}' }).then(
+      () => {
+        settled = 'ok'
+      },
+      (e: unknown) => {
+        settled = (e as APIError).code ?? 'err'
+      },
+    )
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(settled).toBe('') // the gateway allows up to 6 min
+    await vi.advanceTimersByTimeAsync(60_000)
+    await p
+    expect(settled).toBe('Timeout')
+  })
+
+  it('a caller-supplied signal still aborts with AbortError, not Timeout', async () => {
+    hangingFetch()
+    const ac = new AbortController()
+    const p = api('/api/v1/x', { signal: ac.signal })
+    const assertion = expect(p).rejects.toMatchObject({ name: 'AbortError' })
+    ac.abort()
+    await assertion
+  })
+
+  it('a call that answers in time is not aborted by its timer afterwards', async () => {
+    const f = mockFetch(() => jsonRes(200, { ok: true }))
+    const out = await api<{ ok: boolean }>('/api/v1/x')
+    expect(out).toEqual({ ok: true })
+    expect(vi.getTimerCount()).toBe(0) // R1 n1: the timer was really cleared
+    await vi.advanceTimersByTimeAsync(120_000) // the timer was cleared
+    const out2 = await api<{ ok: boolean }>('/api/v1/x') // and later calls still work
+    expect(out2).toEqual({ ok: true })
+    expect(f).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a hung refresh door also surfaces as Timeout, not an eternal hang', async () => {
+    mockFetch((path, init) => {
+      if (path === '/api/v1/x') return jsonRes(401, { error: 'Unauthorized' }) // non-auth path: triggers refresh
+      return new Promise<Response>((_res, rej) => {
+        init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+      })
+    })
+    const p = api('/api/v1/x')
+    const assertion = expect(p).rejects.toMatchObject({ code: 'Timeout', message: 'request timed out after 30 s' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+    expect(getToken()).toBe('tok-1') // a timeout is not a dead cookie: session kept
+    // The background refresh keeps running under its own 45 s budget (R2
+    // mi4) and settles as transient; let it finish so no inflight refresh
+    // leaks into the next test.
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('api() timeouts R1 (webui#109 review)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('m1: a caller abort during the refresh does NOT cancel the refresh fetch; the rotation still lands', async () => {
+    let refreshSignal: AbortSignal | undefined
+    let resolveRefresh: ((r: Response) => void) | undefined
+    mockFetch((path, init) => {
+      if (path === '/api/auth/refresh') {
+        refreshSignal = init?.signal ?? undefined
+        return new Promise<Response>((res) => {
+          resolveRefresh = res
+        })
+      }
+      return jsonRes(401, { error: 'Unauthorized' })
+    })
+    const ac = new AbortController()
+    const p = api('/api/v1/x', { signal: ac.signal })
+    const assertion = expect(p).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(1) // let the 401 and the refresh start
+    ac.abort() // the caller gives up mid-refresh
+    await assertion
+    expect(refreshSignal?.aborted).toBe(false) // the rotation is not cancelled
+    resolveRefresh!(jsonRes(200, { did: 'did:plc:me', handle: 'me.topics.test', accessJwt: 'tok-2' }))
+    await vi.advanceTimersByTimeAsync(10) // let the background refresh settle
+    expect(getToken()).toBe('tok-2') // stored for the next call
+  })
+
+  it('the in-tab fallback: a second 401 caller is not cancelled by the first caller\u2019s abort', async () => {
+    let resolveRefresh: ((r: Response) => void) | undefined
+    mockFetch((path, init) => {
+      if (path === '/api/auth/refresh') {
+        return new Promise<Response>((res) => {
+          resolveRefresh = res
+        })
+      }
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization
+      if (auth === 'Bearer tok-2') return jsonRes(200, { ok: true })
+      return jsonRes(401, { error: 'Unauthorized' })
+    })
+    const ac = new AbortController()
+    const p1 = api('/api/v1/x', { signal: ac.signal })
+    const p2 = api('/api/v1/y')
+    const a1 = expect(p1).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(1)
+    ac.abort()
+    await a1
+    resolveRefresh!(jsonRes(200, { did: 'did:plc:me', handle: 'me.topics.test', accessJwt: 'tok-2' }))
+    await vi.advanceTimersByTimeAsync(10)
+    await expect(p2).resolves.toEqual({ ok: true }) // p2 rode the shared refresh and replayed with tok-2
+  })
+
+  it('n2: a pre-aborted caller signal rejects immediately with AbortError', async () => {
+    hangingFetchLocal()
+    const ac = new AbortController()
+    ac.abort()
+    await expect(api('/api/v1/x', { signal: ac.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('n2: the abort listener is removed from a long-lived caller signal after each call', async () => {
+    mockFetch(() => jsonRes(200, { ok: true }))
+    const ac = new AbortController()
+    const removeSpy = vi.spyOn(ac.signal, 'removeEventListener')
+    await api('/api/v1/x', { signal: ac.signal })
+    await api('/api/v1/x', { signal: ac.signal })
+    expect(removeSpy).toHaveBeenCalledTimes(2) // no listener leak across polls
+  })
+
+  it('n2: a body read that stalls after the headers still gets Timeout', async () => {
+    mockFetch(
+      (_path, init) =>
+        ({
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise<unknown>((_res, rej) => {
+              init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+            }),
+        }) as unknown as Response,
+    )
+    const p = api('/api/v1/x')
+    const assertion = expect(p).rejects.toMatchObject({ code: 'Timeout' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+  })
+
+  it('n2: logout times out (best effort) instead of hanging, and clears its timer', async () => {
+    mockFetch(
+      (_path, init) =>
+        new Promise<Response>((_res, rej) => {
+          init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+        }),
+    )
+    const p = logout()
+    await vi.advanceTimersByTimeAsync(30_000)
+    await p // resolves: the door is best effort
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('mi2: a timed-out write says it may still have gone through', async () => {
+    hangingFetchLocal()
+    const p = api('/api/v1/messages', { method: 'POST', body: '{}' })
+    const assertion = expect(p).rejects.toMatchObject({
+      code: 'Timeout',
+      message: 'request timed out after 30 s — it may still have gone through; refresh before retrying',
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+  })
+
+  // R2 mi4: the refresh's fetch budget is REFRESH_TIMEOUT_MS (45 s, longer
+  // than the BFF's 30 s upstream deadline) counted from when the cross-tab
+  // lock is GRANTED, so a lock wait doesn't shrink it; the lock wait itself
+  // is bounded separately by DEFAULT_TIMEOUT_MS.
+  function locksStubWithGate(gate: Promise<void>) {
+    return {
+      request: (_name: string, opts: { signal?: AbortSignal }, cb: () => Promise<unknown>) =>
+        new Promise<unknown>((res, rej) => {
+          const onAbort = () => rej(opts.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+          opts.signal?.addEventListener('abort', onAbort, { once: true })
+          gate.then(() => {
+            opts.signal?.removeEventListener('abort', onAbort)
+            if (opts.signal?.aborted) return rej(opts.signal.reason)
+            res(cb())
+          })
+        }),
+    }
+  }
+
+  it('mi4: lock granted at 25 s, the refresh fetch still gets its full 45 s', async () => {
+    let grantLock: () => void = () => {}
+    const gate = new Promise<void>((r) => {
+      grantLock = r
+    })
+    Object.defineProperty(navigator, 'locks', { value: locksStubWithGate(gate), configurable: true })
+    try {
+      let refreshSignal: AbortSignal | undefined
+      mockFetch((path, init) => {
+        if (path === '/api/auth/refresh') {
+          refreshSignal = init?.signal ?? undefined
+          return new Promise<Response>((_res, rej) => {
+            init?.signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted', 'AbortError')))
+          })
+        }
+        return jsonRes(401, { error: 'Unauthorized' })
+      })
+      const p = api('/api/v1/x')
+      p.catch(() => {}) // the call's own 30 s timer rejects it; the refresh continues
+      await vi.advanceTimersByTimeAsync(25_000)
+      grantLock() // lock granted at t=25 s
+      await vi.advanceTimersByTimeAsync(1)
+      expect(refreshSignal).toBeDefined()
+      await vi.advanceTimersByTimeAsync(44_000) // t=69 s: 44 s into the fetch budget
+      expect(refreshSignal?.aborted).toBe(false) // NOT cut at the old 30 s total
+      await vi.advanceTimersByTimeAsync(1_000) // t=70 s: fetch budget exhausted
+      expect(refreshSignal?.aborted).toBe(true)
+      await p.catch(() => {})
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks
+    }
+  })
+
+  it('mi4: a lock wait longer than 30 s aborts the wait; no fetch ever starts', async () => {
+    const never = new Promise<void>(() => {})
+    Object.defineProperty(navigator, 'locks', { value: locksStubWithGate(never), configurable: true })
+    try {
+      let refreshStarted = false
+      mockFetch((path) => {
+        if (path === '/api/auth/refresh') {
+          refreshStarted = true
+          return new Promise<Response>(() => {})
+        }
+        return jsonRes(401, { error: 'Unauthorized' })
+      })
+      const p = api('/api/v1/x')
+      const assertion = expect(p).rejects.toMatchObject({ code: 'Timeout' })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await assertion
+      expect(refreshStarted).toBe(false) // the wait was bounded; the fetch never began
+      expect(getToken()).toBe('tok-1') // session kept
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks
+    }
+  })
+
+  // R1 n2: a FIFO cross-tab lock, so the navigator.locks path is covered by
+  // committed tests, not only by reviewer probes. Abort before the grant
+  // rejects the waiter without touching the lock (Web Locks spec); after
+  // the grant the callback still runs to completion.
+  function fifoLocksStub() {
+    type Waiter = {
+      opts: { signal?: AbortSignal }
+      cb: () => Promise<unknown>
+      res: (v: unknown) => void
+      rej: (e: unknown) => void
+      onAbort: () => void
+      granted: boolean
+    }
+    const queue: Waiter[] = []
+    let held = false
+    const pump = () => {
+      if (held) return
+      const next = queue.shift()
+      if (!next) return
+      if (next.opts.signal?.aborted) {
+        // aborted while queued: reject without ever granting (Web Locks spec)
+        next.opts.signal.removeEventListener('abort', next.onAbort)
+        next.rej(next.opts.signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        return pump()
+      }
+      held = true
+      next.granted = true
+      Promise.resolve()
+        .then(next.cb)
+        .then(
+          (v) => {
+            next.opts.signal?.removeEventListener('abort', next.onAbort)
+            held = false
+            next.res(v)
+            pump()
+          },
+          (e) => {
+            next.opts.signal?.removeEventListener('abort', next.onAbort)
+            held = false
+            next.rej(e)
+            pump()
+          },
+        )
+    }
+    return {
+      request: (_name: string, opts: { signal?: AbortSignal }, cb: () => Promise<unknown>) =>
+        new Promise<unknown>((res, rej) => {
+          const w: Waiter = {
+            opts,
+            cb,
+            res,
+            rej,
+            granted: false,
+            onAbort: () => {
+              if (w.granted) return // abort after the grant: the lock stays held (spec)
+              const i = queue.indexOf(w)
+              if (i >= 0) {
+                queue.splice(i, 1)
+                rej(opts.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+              }
+            },
+          }
+          queue.push(w)
+          opts.signal?.addEventListener('abort', w.onAbort, { once: true })
+          pump()
+        }),
+    }
+  }
+
+  it('n2: navigator.locks serializes two 401 callers; the queued one skips the refresh after the rotation (W2)', async () => {
+    Object.defineProperty(navigator, 'locks', { value: fifoLocksStub(), configurable: true })
+    try {
+      let refreshes = 0
+      let resolveRefresh: ((r: Response) => void) | undefined
+      mockFetch((path, init) => {
+        if (path === '/api/auth/refresh') {
+          refreshes++
+          return new Promise<Response>((res) => {
+            resolveRefresh = res
+          })
+        }
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization
+        if (auth === 'Bearer tok-2') return jsonRes(200, { ok: true })
+        return jsonRes(401, { error: 'Unauthorized' })
+      })
+      const p1 = api('/api/v1/x')
+      const p2 = api('/api/v1/y')
+      await vi.advanceTimersByTimeAsync(1) // both 401'd; p1 holds the lock, its refresh is pending
+      expect(refreshes).toBe(1)
+      resolveRefresh!(jsonRes(200, { did: 'did:plc:me', handle: 'me.topics.test', accessJwt: 'tok-2' }))
+      await vi.advanceTimersByTimeAsync(10) // p1 settles and releases the lock; p2 is granted
+      await expect(p1).resolves.toEqual({ ok: true })
+      await expect(p2).resolves.toEqual({ ok: true })
+      expect(refreshes).toBe(1) // p2 saw tok-2 != its sent tok-1 and did not rotate again (no 429 log-out)
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks
+    }
+  })
+
+  it('n2: a caller abort while queued on the cross-tab lock rejects AbortError at once; no refresh ever starts', async () => {
+    const stub = fifoLocksStub()
+    Object.defineProperty(navigator, 'locks', { value: stub, configurable: true })
+    try {
+      // another tab holds the cross-tab lock for the whole test
+      void stub.request('vibe:refresh', {}, () => new Promise(() => {}))
+      let refreshStarted = false
+      mockFetch((path) => {
+        if (path === '/api/auth/refresh') {
+          refreshStarted = true
+          return new Promise<Response>(() => {})
+        }
+        return jsonRes(401, { error: 'Unauthorized' })
+      })
+      const ac = new AbortController()
+      const p = api('/api/v1/x', { signal: ac.signal })
+      const assertion = expect(p).rejects.toMatchObject({ name: 'AbortError' })
+      await vi.advanceTimersByTimeAsync(2_000) // queued behind the foreign holder
+      ac.abort()
+      await assertion // rejects at ~2 s, not at the 30 s budget
+      expect(refreshStarted).toBe(false)
+      await vi.advanceTimersByTimeAsync(60_000) // even past every budget, still no fetch
+      expect(refreshStarted).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks
+    }
+  })
+
+  function hangingFetchLocal(): ReturnType<typeof mockFetch> {
+    return mockFetch(
+      (_path, init) =>
+        new Promise<Response>((_res, rej) => {
+          const s = init?.signal
+          const abort = () => rej(new DOMException('The operation was aborted', 'AbortError'))
+          if (s?.aborted) abort()
+          else s?.addEventListener('abort', abort)
+        }),
+    )
+  }
 })

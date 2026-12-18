@@ -66,6 +66,64 @@ export class APIError extends Error {
   }
 }
 
+// #210: every api() call gets a client-side timeout. A hung connection
+// (a backend stuck on a lock, #208) must reject with a readable error so
+// the UI shows an error state instead of "loading…" forever; the abort
+// also force-closes the socket, so a zombie backend connection is not
+// reused by the next call.
+export const DEFAULT_TIMEOUT_MS = 30_000
+// The listInbox long-poll: wait up to 20 s plus up to 2 s of wake jitter at
+// the PDS (DMInboxMaxWaitSeconds / DMInboxWakeJitterMillis), plus proxy and
+// network slack on top of the default.
+export const LONG_POLL_TIMEOUT_MS = 45_000
+// The DM backup transfers: the BFF holds them up to 5 min (dmTransferTimeout)
+// and the cluster gateway up to 6 min, so the client waits longer.
+export const BACKUP_TIMEOUT_MS = 7 * 60_000
+
+// The session refresh's own fetch budget (webui#109 R2 mi4): longer than
+// the BFF's 30 s upstream ResponseHeaderTimeout, so a PDS answer in the
+// BFF's last moments — accepted and rotated server-side — is not cut off
+// before its Set-Cookie reaches the browser (a lost rotation leaves the
+// jar on a rotated-away token, which the PDS treats as reuse and revokes
+// every session of the DID). The timer starts only once the cross-tab
+// lock is granted; the lock wait itself is bounded by DEFAULT_TIMEOUT_MS.
+export const REFRESH_TIMEOUT_MS = 45_000
+
+// The DM xrpc doors with a longer budget than the default, by bare path.
+const LONG_CALL_TIMEOUTS: Record<string, number> = {
+  '/xrpc/app.vibe.dm.listInbox': LONG_POLL_TIMEOUT_MS,
+  '/xrpc/app.vibe.dm.putBackup': BACKUP_TIMEOUT_MS,
+  '/xrpc/app.vibe.dm.putBackupDelta': BACKUP_TIMEOUT_MS,
+  '/xrpc/app.vibe.dm.getBackup': BACKUP_TIMEOUT_MS,
+  '/xrpc/app.vibe.dm.deleteBackup': BACKUP_TIMEOUT_MS,
+}
+
+export interface ApiOptions extends RequestInit {
+  // Per-call override of the timeout in ms; the long-poll/backup xrpc
+  // paths above get their longer defaults from timeoutFor.
+  timeoutMs?: number
+}
+
+function timeoutFor(path: string, override?: number): number {
+  if (override !== undefined) return override
+  return LONG_CALL_TIMEOUTS[path.split('?')[0]] ?? DEFAULT_TIMEOUT_MS
+}
+
+function formatMs(ms: number): string {
+  return ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`
+}
+
+// chainSignal links a caller-supplied signal (e.g. the DM poll loop's) into
+// the timeout controller, so either one aborts the request. Returns the
+// unlink function.
+function chainSignal(signal: AbortSignal | null | undefined, controller: AbortController): () => void {
+  if (!signal) return () => {}
+  const onAbort = () => controller.abort(signal.reason)
+  if (signal.aborted) onAbort()
+  else signal.addEventListener('abort', onAbort, { once: true })
+  return () => signal.removeEventListener('abort', onAbort)
+}
+
 // onAuthChange subscribes to cross-tab auth changes (a refresh in another
 // tab, or a logout broadcast): listeners re-read the session and should
 // update their React auth state, so a tab never renders as logged in with
@@ -129,7 +187,7 @@ type RefreshResult = 'ok' | 'dead' | 'mismatch' | 'transient'
 // doRefresh calls the BFF refresh door once. The HttpOnly refresh cookie
 // rides along automatically (same-origin); the response carries the new
 // access token and rotates the cookie.
-async function doRefresh(): Promise<RefreshResult> {
+async function doRefresh(signal?: AbortSignal): Promise<RefreshResult> {
   let res: Response
   try {
     res = await fetch('/api/auth/refresh', {
@@ -137,6 +195,7 @@ async function doRefresh(): Promise<RefreshResult> {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
       credentials: 'same-origin',
+      signal,
     })
   } catch {
     return 'transient'
@@ -182,20 +241,72 @@ let inflightRefresh: Promise<RefreshResult> | null = null
 // tab's broadcast and must NOT refresh again — a second rotation inside
 // the PDS's 10s floor answers 429 and would log every tab out (#128,
 // review W2).
+//
+// #210 R1 m1: the refresh NEVER takes the caller's signal. An aborted
+// api() call must not cancel a rotation mid-flight — a lost Set-Cookie can
+// leave the jar holding a rotated-away token, which the PDS later treats
+// as reuse and revokes every session of the DID. The refresh runs with
+// its own budgets (R2 mi4): the cross-tab lock WAIT is bounded by
+// DEFAULT_TIMEOUT_MS, the fetch itself by REFRESH_TIMEOUT_MS, counted from
+// when the lock is granted — longer than the BFF's 30 s upstream deadline,
+// so a slow-but-committed rotation is not cut off. api() only stops
+// WAITING for the refresh via a race; the refresh still settles in the
+// background and stores or broadcasts the new token for the next call.
 async function refreshOnce(sentToken: string | null): Promise<RefreshResult> {
+  const rc = new AbortController() // aborts the refresh fetch
+  let lc: AbortController | null = null // bounds only the cross-tab lock wait
   const run = async (): Promise<RefreshResult> => {
     if (sentToken !== null && getToken() !== sentToken) return 'ok'
-    return doRefresh()
+    const ft = setTimeout(() => rc.abort(), REFRESH_TIMEOUT_MS)
+    try {
+      return await doRefresh(rc.signal)
+    } finally {
+      clearTimeout(ft)
+    }
   }
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    return navigator.locks.request(REFRESH_LOCK, run)
+  try {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      // { signal } also bounds the WAIT for the cross-tab lock (R1 mi1):
+      // without it a queued waiter hangs until the lock holder finishes,
+      // whatever its own (possibly 7 min backup) budget. The wait timer is
+      // cleared the moment the lock is GRANTED (R3 n6): it must not keep
+      // running during the fetch, or a real error after second 30 would be
+      // misreported as a transient failure instead of propagating.
+      lc = new AbortController()
+      const lt = setTimeout(() => lc?.abort(), DEFAULT_TIMEOUT_MS)
+      try {
+        return await navigator.locks.request(REFRESH_LOCK, { signal: lc.signal }, async () => {
+          clearTimeout(lt)
+          return run()
+        })
+      } finally {
+        clearTimeout(lt)
+      }
+    }
+    if (!inflightRefresh) {
+      inflightRefresh = run().finally(() => {
+        inflightRefresh = null
+      })
+    }
+    return await inflightRefresh
+  } catch (err) {
+    // Our own budget fired (mid-fetch, or while waiting on the lock before
+    // the grant cleared the wait timer): report a transient failure, keep
+    // the session. Anything else is a programming error and propagates.
+    if (rc.signal.aborted || lc?.signal.aborted) return 'transient'
+    throw err
   }
-  if (!inflightRefresh) {
-    inflightRefresh = run().finally(() => {
-      inflightRefresh = null
-    })
-  }
-  return inflightRefresh
+}
+
+// abortAsReject rejects with the signal's reason as soon as it aborts; used
+// to stop waiting on the refresh when the api() call itself is aborted or
+// times out, without cancelling the refresh.
+function abortAsReject(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 async function fetchWithAuth(path: string, opts: RequestInit, token: string | null): Promise<Response> {
@@ -258,44 +369,88 @@ function tokenInvalid(res: Response): boolean {
   return (res.headers.get('WWW-Authenticate') ?? '').includes('invalid_token')
 }
 
-export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const sent = getToken()
-  const res = await fetchWithAuth(path, opts, sent)
-  const bare = path.split('?')[0]
-  // Refresh-and-replay a 401 when it means "token no good": always on
-  // non-auth paths (/api/v1/*, public XRPC — those 401s are token
-  // failures and carry no header), and on /api/auth/* session doors only
-  // when the BFF's requireSession marked it invalid_token (#147 R2 M2/R3
-  // B1 — a PDS application 401 there is the real answer).
-  const tokenExpired = !bare.startsWith('/api/auth/') || tokenInvalid(res)
-  if (res.status === 401 && tokenExpired && !NO_REFRESH_DOORS.has(bare)) {
-    // Access token expired (or absent but the cookie may still be alive):
-    // refresh once via the cookie-only door, then retry the original
-    // request once (#128). The doors in NO_REFRESH_DOORS never refresh
-    // (no loop).
-    const r = await refreshOnce(sent)
-    if (r === 'ok') {
-      return readResponse<T>(await fetchWithAuth(path, opts, getToken()))
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  // #210: the whole call — fetch, refresh-and-replay, body read — runs
+  // under one AbortController with a client-side timeout, so a hung
+  // connection rejects with a readable Timeout error instead of stalling
+  // the UI forever.
+  const { timeoutMs, signal, ...rest } = opts
+  const ms = timeoutFor(path, timeoutMs)
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, ms)
+  const unchain = chainSignal(signal, controller)
+  const init: RequestInit = { ...rest, signal: controller.signal }
+  try {
+    const sent = getToken()
+    const res = await fetchWithAuth(path, init, sent)
+    const bare = path.split('?')[0]
+    // Refresh-and-replay a 401 when it means "token no good": always on
+    // non-auth paths (/api/v1/*, public XRPC — those 401s are token
+    // failures and carry no header), and on /api/auth/* session doors only
+    // when the BFF's requireSession marked it invalid_token (#147 R2 M2/R3
+    // B1 — a PDS application 401 there is the real answer).
+    const tokenExpired = !bare.startsWith('/api/auth/') || tokenInvalid(res)
+    if (res.status === 401 && tokenExpired && !NO_REFRESH_DOORS.has(bare)) {
+      // Access token expired (or absent but the cookie may still be alive):
+      // refresh once via the cookie-only door, then retry the original
+      // request once (#128). The doors in NO_REFRESH_DOORS never refresh
+      // (no loop).
+      // #210 R1 m1: the refresh runs with its own budget and is never
+      // handed this call's signal; the race only stops WAITING for it.
+      let r: RefreshResult
+      try {
+        r = await Promise.race([refreshOnce(sent), abortAsReject(controller.signal)])
+      } catch (err) {
+        if (controller.signal.aborted) throw err // the call's own abort/timeout, handled below
+        r = 'transient'
+      }
+      if (r === 'ok') {
+        return await readResponse<T>(await fetchWithAuth(path, init, getToken()))
+      }
+      if (r === 'transient' && getToken() !== sent) {
+        // W8: the lock grant and the BroadcastChannel message are separate
+        // channels — another tab's token may have landed while this refresh
+        // was in flight. Retry once with the stored token instead of
+        // surfacing the 401.
+        return await readResponse<T>(await fetchWithAuth(path, init, getToken()))
+      }
+      if (r === 'dead' || r === 'mismatch') {
+        // W7a: 'dead' clears every tab (the cookie is gone for all of them);
+        // 'mismatch' clears this tab only — the shared cookie names another
+        // account that another tab may legitimately hold.
+        clearSession()
+        notifyAuthChange()
+        if (r === 'dead') broadcast({ type: 'clear' })
+      }
+      // 'transient' (token unchanged): keep the session, surface this call's
+      // 401; the next call will try to refresh again.
     }
-    if (r === 'transient' && getToken() !== sent) {
-      // W8: the lock grant and the BroadcastChannel message are separate
-      // channels — another tab's token may have landed while this refresh
-      // was in flight. Retry once with the stored token instead of
-      // surfacing the 401.
-      return readResponse<T>(await fetchWithAuth(path, opts, getToken()))
+    return await readResponse<T>(res)
+  } catch (err) {
+    if (timedOut) {
+      // Our timer fired: report the timeout, whatever the underlying error
+      // was (an aborted fetch, or a 401 whose refresh hung past the
+      // budget) — the call as a whole took too long. A write that timed
+      // out may still have gone through server-side, so say so (R1 mi2).
+      const method = (rest.method ?? 'GET').toUpperCase()
+      const write = method !== 'GET' && method !== 'HEAD'
+      throw new APIError(
+        0,
+        write
+          ? `request timed out after ${formatMs(ms)} — it may still have gone through; refresh before retrying`
+          : `request timed out after ${formatMs(ms)}`,
+        'Timeout',
+      )
     }
-    if (r === 'dead' || r === 'mismatch') {
-      // W7a: 'dead' clears every tab (the cookie is gone for all of them);
-      // 'mismatch' clears this tab only — the shared cookie names another
-      // account that another tab may legitimately hold.
-      clearSession()
-      notifyAuthChange()
-      if (r === 'dead') broadcast({ type: 'clear' })
-    }
-    // 'transient' (token unchanged): keep the session, surface this call's
-    // 401; the next call will try to refresh again.
+    throw err
+  } finally {
+    clearTimeout(timer)
+    unchain()
   }
-  return readResponse<T>(res)
 }
 
 // logout revokes the session server-side (POST /api/auth/logout kills the
@@ -316,6 +471,10 @@ export async function logout(): Promise<void> {
   clearSession()
   broadcast({ type: 'clear', did })
   notifyAuthChange()
+  // #210: the POST is best effort, but it must not hang forever either —
+  // a dead socket gets the default timeout and is then dropped.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (token) headers['Authorization'] = `Bearer ${token}`
@@ -324,9 +483,12 @@ export async function logout(): Promise<void> {
       headers,
       body: '{}',
       credentials: 'same-origin',
+      signal: controller.signal,
     })
   } catch {
     // best effort
+  } finally {
+    clearTimeout(timer)
   }
 }
 

@@ -1,6 +1,6 @@
 import { currentDID } from '../../api'
 import type { MediaRef, Topic, TopicMessage } from '../../types'
-import { AuthorAvatar, AuthorName, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
+import { AuthorAvatar, AuthorName, HideButton, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
 import { MediaPicker } from '../../components/MediaPicker'
 import { PostHeader } from '../../components/PostHeader'
 import { ThreadBlock } from '../../components/ThreadBlock'
@@ -146,6 +146,15 @@ export function MessagesPanel({
                 >
                   delete
                 </button>
+              )}
+              {/* Personal hide (vibe-topics #171), never on the caller's
+                  own post; undo in settings → "hidden posts". */}
+              {!m.deleted && me && me !== m.authorDid && (
+                <HideButton
+                  uri={m.uri}
+                  onHidden={(uri) => setMessages((prev) => prev.filter((p) => p.uri !== uri))}
+                  onError={setMessage}
+                />
               )}
               {m.inNews ? (
                 <VoteButton msg={m} onToggled={(voted) => onReload(m, { voted })} onError={setMessage} />

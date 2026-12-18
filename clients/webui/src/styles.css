@@ -69,6 +69,29 @@ button:hover { filter: brightness(1.1); }
   border-radius: 8px;
   background: #23324d;
 }
+/* Undo toast after hiding a post (vibe-topics #171): floats bottom-center
+   for a few seconds; the undo button is a link-button. Several hides
+   within the window stack in the container. */
+.hidden-undo-toasts {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.hidden-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  background: #23324d;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
 .auth { max-width: 360px; margin: 12vh auto; padding: 0 1rem; }
 .auth form { display: flex; flex-direction: column; }
 .roles { display: flex; gap: 1rem; margin: 0.5rem 0; flex-wrap: wrap; }

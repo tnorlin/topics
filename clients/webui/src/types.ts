@@ -157,6 +157,10 @@ export interface NotificationEvent {
   postUri?: string
   topicUri?: string
   parentUri?: string
+  // On connection_request rows only (vibe-topics #172): the requester's
+  // roles toward the caller that are still pending. Absent on older
+  // services — then fall back to GET /api/v1/connections/state per row.
+  pendingRoles?: string[]
 }
 
 // PostLink addresses one post for the post page: the post itself, and

@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { APIError, api, deleteMessage } from '../../api'
 import type { AuthorAvatars, MediaRef, Topic, TopicMessage } from '../../types'
 import { extractHashtags } from '../../lib/topics'
 import { pollReaction } from '../../lib/reactions'
 import { pollVote } from '../../lib/votes'
+import { HIDES_CHANGED } from '../../lib/hides'
 
 // The open-topic messages panel state (vibe-topics #152: grouped out of
 // TopicsPage): which topic is open, its messages and pagination, the
@@ -220,6 +221,19 @@ export function useMessagesPanel(setMessage: (m: string | null) => void) {
       setMessage(e instanceof APIError ? e.message : 'post failed')
     }
   }
+
+  // vibe-topics #171: only an UNHIDE re-reads the open topic's messages.
+  // A hide is dropped locally by the panel's onHidden; refetching on hide
+  // would fan out into a refetch of everything open (webui#111 R2 m2/mi7).
+  useEffect(() => {
+    const onHides = (e: Event) => {
+      const d = (e as CustomEvent<{ hidden?: boolean }>).detail
+      if (d?.hidden !== false) return
+      if (openTopic) void openTopicMessages(openTopic)
+    }
+    window.addEventListener(HIDES_CHANGED, onHides)
+    return () => window.removeEventListener(HIDES_CHANGED, onHides)
+  }, [openTopic]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hashtags = extractHashtags(postContent)
 

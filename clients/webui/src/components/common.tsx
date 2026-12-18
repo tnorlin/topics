@@ -1,10 +1,47 @@
 import { useState } from 'react'
 import { REACTION_EMOJIS } from '../lib/topics'
 import { api, APIError, currentDID } from '../api'
+import { hideMessage } from '../lib/hides'
 import type { TopicMessage } from '../types'
 import { SOURCE_URL, WEBUI_VERSION } from '../lib/source'
 import { TRUST_URL, useInstanceNotice } from '../lib/instance'
 
+
+// HideButton hides a post for the caller only (vibe-topics #171) and calls
+// onHidden so the list drops it right away; undo lives in settings →
+// "hidden posts". The author is never told.
+export function HideButton({
+  uri,
+  onHidden,
+  onError,
+}: {
+  uri: string
+  onHidden: (uri: string) => void
+  onError: (m: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      className="secondary msg-hide"
+      disabled={busy}
+      aria-label="hide this post"
+      title="hide this post from your view only"
+      onClick={async () => {
+        setBusy(true)
+        try {
+          await hideMessage(uri)
+          onHidden(uri)
+        } catch (e) {
+          onError(e instanceof APIError ? e.message : 'could not hide the post')
+        }
+        setBusy(false)
+      }}
+    >
+      {busy ? 'hiding…' : 'hide'}
+    </button>
+  )
+}
 
 // PirateSkull is the placeholder avatar for removed accounts.
 export function PirateSkull({ className }: { className?: string }) {

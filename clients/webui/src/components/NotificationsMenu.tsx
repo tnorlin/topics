@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, APIError, getToken, reviewRegistration } from '../api'
 import { AuthorName, PostTime } from './common'
 import type { NotificationEvent, NotificationListResponse, PostLink } from '../types'
-import { buttonState, connect, getConnectionState, ignore, type ConnectionState } from '../lib/connections'
+import { buttonState, connect, getConnectionState, ignore, USER_ROLE, type ConnectionState } from '../lib/connections'
 import { blockUser, confirmBlock } from '../lib/blocks'
 
 // The header poll cadence: until SSE (#20) justifies a push, one page
@@ -78,7 +78,9 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
       if (seq.current !== mine) return
       const list = res.notifications ?? []
       setItems(list)
-      if (markSeen) void loadRequestStates(list)
+      // #172: rows that carry pendingRoles need no per-row state read; only
+      // rows from an older service (field absent) fall back to it.
+      if (markSeen && list.some((n) => n.kind === 'connection_request' && !n.pendingRoles)) void loadRequestStates(list)
       // unreadCount is protojson int64 — a JSON string on the wire.
       // Coerce here (the one boundary) so every comparison downstream
       // is numeric; "5" > 0 worked by coercion luck, but "1" === 1
@@ -137,12 +139,25 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
   // answered holds the requests answered from this popup, so their
   // buttons go away at once; the next load drops the row server-side.
   const [answered, setAnswered] = useState<Record<string, string>>({})
-  // requestStates is the pair state behind each request row, read when
-  // the popup opens. A connection_request fires for a pending role in any
-  // circle, but Connect back and Ignore act on the user circle only, so
-  // they show only where the user circle is what's pending (#60 R1 W20);
-  // other rows just link to the profile.
+  // requestStates is the pair state behind each request row — the fallback
+  // for rows from an older service that carries no pendingRoles (#172),
+  // read when the popup opens. A connection_request fires for a pending
+  // role in any circle, but Connect back and Ignore act on the user circle
+  // only, so they show only where the user circle is what's pending
+  // (#60 R1 W20); other rows just link to the profile.
   const [requestStates, setRequestStates] = useState<Record<string, ConnectionState>>({})
+
+  // requestPendingInUserCircle decides whether a request row offers the
+  // connect-back/ignore/block actions: from the row's own pendingRoles
+  // when the service sends them (#172), else from the fetched pair state.
+  function requestPendingInUserCircle(n: NotificationEvent): boolean {
+    // An absent pendingRoles means an older service (protojson also omits an
+    // empty list) — sound only because the contract guarantees pending_roles
+    // is non-empty on connection_request rows (api v0.41.0).
+    if (n.pendingRoles) return n.pendingRoles.includes(USER_ROLE)
+    const st = requestStates[n.actorDid]
+    return !!st && buttonState(st) === 'incoming'
+  }
 
   async function loadRequestStates(list: NotificationEvent[]) {
     const dids = [...new Set(list.filter((n) => n.kind === 'connection_request').map((n) => n.actorDid))]
@@ -184,13 +199,16 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
     }
   }
 
-  async function answerRequest(st: ConnectionState, how: 'accept' | 'ignore' | 'block', name: string) {
-    const did = st.did
+  async function answerRequest(did: string, how: 'accept' | 'ignore' | 'block', name: string) {
     if (how === 'block' && !confirmBlock(name)) return
     setAnswered((a) => ({ ...a, [did]: how === 'accept' ? 'connected' : how === 'ignore' ? 'ignored' : 'blocked' }))
     try {
-      if (how === 'accept') await connect(st)
-      else if (how === 'ignore') await ignore(did)
+      if (how === 'accept') {
+        // connect keeps the caller's other circles, so it needs the full pair
+        // state — fetched lazily here (one read per accepted request, not
+        // one per row on popup open, #172).
+        await connect(requestStates[did] ?? (await getConnectionState(did)))
+      } else if (how === 'ignore') await ignore(did)
       else await blockUser(did)
     } catch (err) {
       onError?.(err instanceof APIError ? err.message : 'something went wrong; try again')
@@ -306,12 +324,12 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
               {n.kind === 'connection_request' && (
                 answered[n.actorDid] ? (
                   <span className="notif-text notif-answer">{answered[n.actorDid]}</span>
-                ) : requestStates[n.actorDid] && buttonState(requestStates[n.actorDid]) === 'incoming' && (
+                ) : requestPendingInUserCircle(n) && (
                   <span className="notif-actions">
                     <button
                       type="button"
                       aria-label={`connect back with ${n.actorName || 'them'}`}
-                      onClick={() => void answerRequest(requestStates[n.actorDid], 'accept', n.actorName)}
+                      onClick={() => void answerRequest(n.actorDid, 'accept', n.actorName)}
                     >
                       connect back
                     </button>
@@ -319,7 +337,7 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                       type="button"
                       className="secondary"
                       aria-label={`ignore the request from ${n.actorName || 'them'}`}
-                      onClick={() => void answerRequest(requestStates[n.actorDid], 'ignore', n.actorName)}
+                      onClick={() => void answerRequest(n.actorDid, 'ignore', n.actorName)}
                     >
                       ignore
                     </button>
@@ -327,7 +345,7 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                       type="button"
                       className="secondary"
                       aria-label={`block ${n.actorName || 'them'}`}
-                      onClick={() => void answerRequest(requestStates[n.actorDid], 'block', n.actorName)}
+                      onClick={() => void answerRequest(n.actorDid, 'block', n.actorName)}
                     >
                       block
                     </button>

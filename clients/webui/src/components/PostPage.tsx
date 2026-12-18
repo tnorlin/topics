@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { APIError, api } from '../api'
+import { APIError, api, currentDID } from '../api'
 import type { MessageItemResponse, PostLink, TopicMessage } from '../types'
 import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
+import { HIDES_CHANGED } from '../lib/hides'
 import { MessageBody } from './MessageBody'
-import { ReactionBar, VoteButton } from './common'
+import { HideButton, ReactionBar, VoteButton } from './common'
 import { ThreadBlock } from './ThreadBlock'
 
 type Fetched =
@@ -106,6 +107,19 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
     void load(true)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // #171 (webui#111 R2 mi6): an unhide anywhere (the undo toast, settings)
+  // reloads this page, so undoing a hide here brings the post back
+  // instead of leaving "no longer available" until a manual reload.
+  useEffect(() => {
+    const onHides = (e: Event) => {
+      const d = (e as CustomEvent<{ hidden?: boolean }>).detail
+      if (d?.hidden !== false) return
+      void load(false)
+    }
+    window.addEventListener(HIDES_CHANGED, onHides)
+    return () => window.removeEventListener(HIDES_CHANGED, onHides)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const anchorMsg = anchor?.status === 'ok' ? anchor.msg : null
   const targetMsg = target?.status === 'ok' ? target.msg : null
   const anchorAvatars = anchor?.status === 'ok' ? anchor.avatars : undefined
@@ -134,6 +148,13 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
               onError={setMessage}
             />
           ) : null}
+          {/* #171: hide from the target card too — never on one's own post
+              (the service rejects self-hide) or logged out; the server 404s
+              a hidden post, so reload turns the page into "no longer
+              available". */}
+          {!msg.deleted && currentDID() && currentDID() !== msg.authorDid && (
+            <HideButton uri={msg.uri} onHidden={() => void load(false)} onError={setMessage} />
+          )}
         </div>
       </li>
     )
@@ -167,6 +188,9 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
                   onError={setMessage}
                 />
               ) : null}
+              {!anchorMsg.deleted && currentDID() && currentDID() !== anchorMsg.authorDid && (
+                <HideButton uri={anchorMsg.uri} onHidden={() => void load(false)} onError={setMessage} />
+              )}
             </div>
             {targetMsg && <ul className="messages deep-link-reply">{targetCard(targetMsg)}</ul>}
             <ThreadBlock

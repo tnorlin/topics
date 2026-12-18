@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
 import { MessageBody } from '../components/MessageBody'
-import { ReactionBar, VoteButton, parseAPITime } from '../components/common'
+import { HideButton, ReactionBar, VoteButton, parseAPITime } from '../components/common'
 import { ThreadBlock } from '../components/ThreadBlock'
 import { StreamComposer } from '../components/StreamComposer'
 import { useLocation, useNavigate } from '../lib/router'
 import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
+import { HIDES_CHANGED } from '../lib/hides'
 import { subscribedTopicUri } from '../lib/topics'
 
 export interface StreamFilter {
@@ -102,6 +103,11 @@ export function StreamPage({
   const streamPath = (limit: number, cursor: string | null, uri: string | null) =>
     `/api/v1/stream?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${uri ? `&topic_uri=${encodeURIComponent(uri)}` : ''}`
 
+  // The cursor chain of every page loaded so far (page 1 = null), so an
+  // unhide can refetch exactly the loaded pages instead of collapsing the
+  // feed to page 1 (webui#111 R2 m2).
+  const cursorsRef = useRef<(string | null)[]>([null])
+
   const load = useCallback(async () => {
     try {
       if (filter?.kind === 'hashtag') {
@@ -128,8 +134,68 @@ export function StreamPage({
 
   useEffect(() => {
     setLoaded(false)
+    cursorsRef.current = [null]
     void load()
   }, [load])
+
+  // vibe-topics #171: only an UNHIDE re-reads the stream. A hide is dropped
+  // locally by the hiding component (onHidden); refetching on hide would
+  // reset the feed to page 1 and drop everything "show more posts" loaded.
+  useEffect(() => {
+    const onHides = (e: Event) => {
+      const d = (e as CustomEvent<{ hidden?: boolean }>).detail
+      if (d?.hidden !== false) return
+      void (async () => {
+        try {
+          // The service filters hidden posts BEFORE paginating, so after an
+          // unhide the page boundaries move. Replaying the cursors the pages
+          // were originally fetched with can then skip a post (webui#111
+          // R3 mi8) — walk forward with each response's FRESH cursor
+          // instead. Load at least as many pages as before, and keep going
+          // until the post that was last in the loaded list is back, so an
+          // unhide doesn't push it off the end (R5 n7).
+          const pageCount = cursorsRef.current.length
+          const loadedPosts = postsRef.current || []
+          const lastUri = loadedPosts.length > 0 ? loadedPosts[loadedPosts.length - 1].uri : null
+          const seen = new Set<string>()
+          const all: TopicMessage[] = []
+          const chain: (string | null)[] = [null]
+          let cursor: string | null = null
+          let next: string | null = null
+          for (let i = 0; ; i++) {
+            if (i > 0) {
+              if (!cursor) break
+              chain.push(cursor)
+            }
+            const res: AuthorAvatars = await api<AuthorAvatars>(
+              filter?.kind === 'hashtag'
+                ? `/api/v1/messages/search?hashtag=${encodeURIComponent(filter.value)}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+                : streamPath(50, cursor, await filterTopicUri()),
+            )
+            for (const m of res.messages || []) {
+              if (!seen.has(m.uri)) {
+                seen.add(m.uri)
+                all.push(m)
+              }
+            }
+            setAuthorAvatars((prev) => ({ ...prev, ...(res.authorAvatars || {}) }))
+            next = res.cursor || null
+            cursor = next
+            if (i + 1 >= pageCount && (!lastUri || seen.has(lastUri))) break
+            if (!cursor) break
+          }
+          setPosts(all)
+          setNextCursor(next)
+          cursorsRef.current = chain
+        } catch (err) {
+          setMessage(err instanceof APIError ? err.message : 'stream failed')
+        }
+      })()
+    }
+    window.addEventListener(HIDES_CHANGED, onHides)
+    return () => window.removeEventListener(HIDES_CHANGED, onHides)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter?.kind, filter?.value, setMessage])
 
   const [optimistic, setOptimistic] = useState<TopicMessage[]>([])
   const refresh = useCallback(async (awaitUri?: string, awaitReaction?: { uri: string; emoji: string }, awaitVote?: { uri: string; voted: boolean }) => {
@@ -171,6 +237,7 @@ export function StreamPage({
       // Refresh collapses the feed back to page 1; keep the cursor from
       // this fetch so "show more posts" still works afterwards.
       setNextCursor(page.cursor)
+      cursorsRef.current = [null]
     } catch (e) {
       setMessage(e instanceof APIError ? e.message : 'stream failed')
     }
@@ -196,6 +263,9 @@ export function StreamPage({
       })
       setAuthorAvatars((prev) => ({ ...prev, ...(res.authorAvatars || {}) }))
       setNextCursor(res.cursor || null)
+      // Remember the cursor this page was fetched with, so an unhide
+      // refetches every loaded page (R2 m2).
+      cursorsRef.current = [...cursorsRef.current, cursor]
     } catch (e) {
       setMessage(e instanceof APIError ? e.message : 'failed to load more posts')
     } finally {
@@ -289,6 +359,16 @@ export function StreamPage({
                 <button type="button" className="secondary msg-delete" onClick={() => void handleDeleteMessage(m)}>
                   delete
                 </button>
+              )}
+              {/* Hide is personal (vibe-topics #171): the post leaves
+                  this list right away and stays hidden on the next fetch;
+                  undo in settings → "hidden posts". */}
+              {currentDID() && currentDID() !== m.authorDid && !m.deleted && (
+                <HideButton
+                  uri={m.uri}
+                  onHidden={(uri) => setPosts((prev) => prev.filter((p) => p.uri !== uri))}
+                  onError={setMessage}
+                />
               )}
               {m.inNews ? (
                 <VoteButton msg={m} onToggled={(voted) => void refresh(undefined, undefined, { uri: m.uri, voted })} onError={setMessage} />

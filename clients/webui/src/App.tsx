@@ -6,6 +6,7 @@ import { openProfileCard, SourceLink } from './components/common'
 import { NotificationsMenu } from './components/NotificationsMenu'
 import { PostPage } from './components/PostPage'
 import { ProfileCardOverlay } from './components/ProfileCardOverlay'
+import { HiddenUndoToast } from './components/HiddenUndoToast'
 import { TopicsPage } from './pages/TopicsPage'
 import { StreamPage, type StreamFilter } from './pages/StreamPage'
 import { LoginPage } from './pages/LoginPage'
@@ -15,6 +16,7 @@ import { ProfilePage } from './pages/ProfilePage'
 import { ViewProfilePage } from './pages/ViewProfilePage'
 import { RequestsPage } from './pages/RequestsPage'
 import { BlocksPage } from './pages/BlocksPage'
+import { HiddenPostsPage } from './pages/HiddenPostsPage'
 import { RegistrationsPage } from './pages/RegistrationsPage'
 import { ConnectionsSidebar } from './components/Connections'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -289,6 +291,13 @@ function AppShell() {
                 >
                   blocked users
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setSettingsOpen(false); navigate('/hidden') }}
+                >
+                  hidden posts
+                </button>
                 {isApprover && (
                   <button
                     type="button"
@@ -312,6 +321,7 @@ function AppShell() {
         </div>
       </header>
       <ProfileCardOverlay />
+      <HiddenUndoToast onError={setMessage} />
       {message && <div className="message">{message}</div>}
       {!profileLoaded && <div className="empty">loading…</div>}
       {profileLoaded && profile && (
@@ -366,6 +376,7 @@ function AppShell() {
                 { path: '/u/:handle', element: <ViewProfilePage /> },
                 { path: '/connections/requests', element: <RequestsPage /> },
                 { path: '/blocks', element: <BlocksPage /> },
+                { path: '/hidden', element: <HiddenPostsPage /> },
                 // Registration approval backlog (vibe-topics #145); the
                 // page itself shows an access note on 403 (non-approver).
                 { path: '/admin/registrations', element: <RegistrationsPage /> },

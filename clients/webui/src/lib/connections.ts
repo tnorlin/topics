@@ -112,34 +112,19 @@ function withAvatars(rows: { did: string; name?: string }[] | undefined, avatars
   return (rows ?? []).map((r) => ({ did: r.did, name: r.name ?? '', avatar: avatars?.[r.did] }))
 }
 
-function pageQuery(limit: number, cursor?: string): string {
+function pageQuery(limit: number, cursor?: string, role?: string): string {
   const q = new URLSearchParams({ limit: String(limit) })
   if (cursor) q.set('cursor', cursor)
+  if (role) q.set('role', role)
   return q.toString()
 }
 
-// MAX_FILL_PAGES bounds how many server pages one listing call reads
-// while its user-circle filter leaves the page empty (#60 R1 W19).
-export const MAX_FILL_PAGES = 4
-
-// fill reads server pages until one has a user-circle row, the listing
-// ends, or MAX_FILL_PAGES were read. The server pages over every circle
-// and v1 shows only the user circle, so a page can filter to nothing
-// while later pages still hold rows; returning it as is would read as
-// "none" next to a "show more".
-async function fill(fetchPage: (cursor?: string) => Promise<PersonPage>, cursor?: string): Promise<PersonPage> {
-  let page = await fetchPage(cursor)
-  for (let n = 1; page.people.length === 0 && page.cursor && n < MAX_FILL_PAGES; n++) {
-    page = await fetchPage(page.cursor)
-  }
-  return page
-}
-
-// listConnected pages the caller's connections (contacts), newest first.
-// Only the user circle is shown in v1, so contacts in other circles only
-// are left out.
+// listConnected pages the caller's contacts in the user circle, newest
+// first. The server filters by role=ROLE_USER and pages over that subset
+// (vibe-topics #173), so no client-side fill loop is needed; the row
+// filter stays as a guard for an older service that ignores role=.
 export function listConnected(limit: number, cursor?: string): Promise<PersonPage> {
-  return fill((c) => connectedPage(limit, c), cursor)
+  return connectedPage(limit, cursor)
 }
 
 // listContacts pages every contact, in any circle: the DM rule (topics-api
@@ -159,15 +144,15 @@ async function connectedPage(limit: number, cursor?: string): Promise<PersonPage
     contacts?: { did: string; name?: string; roles?: string[] }[]
     cursor?: string
     avatars?: Record<string, string>
-  }>(`/api/v1/contacts?${pageQuery(limit, cursor)}`)
+  }>(`/api/v1/contacts?${pageQuery(limit, cursor, USER_ROLE)}`)
   const rows = (res.contacts ?? []).filter((c) => (c.roles ?? []).includes(USER_ROLE))
   return { people: withAvatars(rows, res.avatars), cursor: res.cursor ?? '' }
 }
 
 // listRequests pages the requests waiting for the caller in the user
-// circle, newest first.
+// circle, newest first — server-filtered by role=ROLE_USER (#173).
 export function listRequests(limit: number, cursor?: string): Promise<PersonPage> {
-  return fill((c) => requestsPage(limit, c), cursor)
+  return requestsPage(limit, cursor)
 }
 
 async function requestsPage(limit: number, cursor?: string): Promise<PersonPage> {
@@ -175,7 +160,7 @@ async function requestsPage(limit: number, cursor?: string): Promise<PersonPage>
     requests?: { did: string; name?: string; roles?: string[] }[]
     cursor?: string
     avatars?: Record<string, string>
-  }>(`/api/v1/connections/incoming?${pageQuery(limit, cursor)}`)
+  }>(`/api/v1/connections/incoming?${pageQuery(limit, cursor, USER_ROLE)}`)
   const rows = (res.requests ?? []).filter((r) => (r.roles ?? []).includes(USER_ROLE))
   return { people: withAvatars(rows, res.avatars), cursor: res.cursor ?? '' }
 }

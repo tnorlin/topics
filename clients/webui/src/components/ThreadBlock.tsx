@@ -3,7 +3,8 @@ import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
 import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
-import { AuthorAvatar, AuthorName, PostTime, ReactionBar, VoteButton } from './common'
+import { HIDES_CHANGED } from '../lib/hides'
+import { AuthorAvatar, AuthorName, HideButton, PostTime, ReactionBar, VoteButton } from './common'
 import { BlockedCollapse } from './MessageBody'
 
 // Cadence for re-fetching an expanded thread (vibe-topics #180); matches
@@ -31,6 +32,7 @@ export function ReplyItem({
   onVote,
   onReaction,
   onChildCount,
+  onHidden,
 }: {
   r: TopicMessage
   avatars: Record<string, string>
@@ -46,6 +48,8 @@ export function ReplyItem({
   onDelete: () => void
   onVote: (voted: boolean) => void
   onReaction: (emoji: string) => void
+  // onHidden drops the reply from the list after a personal hide (#171).
+  onHidden: (uri: string) => void
   // onChildCount reports this comment's own reply count (its nested
   // ThreadBlock saw the whole thread), so the parent list can keep the
   // fold toggle's count fresh.
@@ -101,6 +105,11 @@ export function ReplyItem({
           >
             {deleting ? 'deleting…' : 'delete'}
           </button>
+        )}
+        {/* Personal hide (vibe-topics #171): hides only this reply, never
+            the caller's own; undo in settings → "hidden posts". */}
+        {!!currentDID() && currentDID() !== r.authorDid && !deleted && (
+          <HideButton uri={r.uri} onHidden={onHidden} onError={onError} />
         )}
       </div>
       {folded && count > 0 && (
@@ -177,6 +186,9 @@ export function ThreadBlock({
   // them a moment later, so a refetch or poll in between would show them
   // again; they render as [deleted] until then.
   const [deletedHere, setDeletedHere] = useState<Set<string>>(new Set())
+  // hiddenHere: replies hidden for the caller only (#171); the server
+  // filter drops them on the next fetch too.
+  const [hiddenHere, setHiddenHere] = useState<Set<string>>(new Set())
   const [deleting, setDeleting] = useState<string | null>(null)
   // pollThread keeps its own sequence: a tick must never invalidate an
   // in-flight loadThread (show more / post-reply loop), or loadThread's
@@ -255,6 +267,22 @@ export function ThreadBlock({
   useEffect(() => {
     if (initiallyExpanded) void loadThread(false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // vibe-topics #171: only an UNHIDE re-reads the thread — a hide is dropped
+  // locally via onHidden, and refetching on every hide would fan out into
+  // a refetch per open thread (webui#111 R2 mi7). On unhide, clear the
+  // local set and reload if expanded so the server-side filter (which
+  // agrees) is the source of truth again.
+  useEffect(() => {
+    const onHides = (e: Event) => {
+      const d = (e as CustomEvent<{ hidden?: boolean }>).detail
+      if (d?.hidden !== false) return
+      setHiddenHere(new Set())
+      if (expanded) void loadThread(false)
+    }
+    window.addEventListener(HIDES_CHANGED, onHides)
+    return () => window.removeEventListener(HIDES_CHANGED, onHides)
+  }, [expanded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // vibe-topics #180: while expanded, poll for incoming replies. The
   // stream's poll only counts new top-level posts and never re-reads an
@@ -396,11 +424,15 @@ export function ThreadBlock({
 
   const me = currentDID()
   const count = msg.replyCount ?? 0
+  // #171: replies hidden locally are not rendered and do not count toward
+  // the fold label until the next fetch confirms the server-side filter.
+  const visibleReplies = replies.filter((r) => !hiddenHere.has(r.uri))
+  const visibleCount = Math.max(0, count - hiddenHere.size)
   return (
     <div className="thread">
-      {count > 0 && (
+      {visibleCount > 0 && (
         <button type="button" className="thread-toggle" onClick={toggle} aria-expanded={expanded}>
-          {expanded ? 'hide' : `${count}`} {count === 1 ? 'reply' : 'replies'}
+          {expanded ? 'hide' : `${visibleCount}`} {visibleCount === 1 ? 'reply' : 'replies'}
         </button>
       )}
       {!replying && (
@@ -424,11 +456,11 @@ export function ThreadBlock({
           </button>
         </form>
       )}
-      {expanded && loading && replies.length === 0 && <p className="hint">loading replies…</p>}
-      {expanded && loaded && replies.length === 0 && <p className="hint">no replies yet</p>}
+      {expanded && loading && visibleReplies.length === 0 && <p className="hint">loading replies…</p>}
+      {expanded && loaded && visibleReplies.length === 0 && <p className="hint">no replies yet</p>}
       {expanded && (
         <ul className="thread-replies">
-          {replies.map((r) => {
+          {visibleReplies.map((r) => {
             const deleted = r.deleted || deletedHere.has(r.uri)
             return (
               <ReplyItem
@@ -453,6 +485,7 @@ export function ThreadBlock({
                 onChildCount={(count) =>
                   setReplies((prev) => prev.map((x) => (x.uri === r.uri ? { ...x, replyCount: count } : x)))
                 }
+                onHidden={(uri) => setHiddenHere((prev) => new Set(prev).add(uri))}
               />
             )
           })}
