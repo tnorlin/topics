@@ -153,8 +153,13 @@ export function StreamPage({
           // R3 mi8) — walk forward with each response's FRESH cursor
           // instead. Load at least as many pages as before, and keep going
           // until the post that was last in the loaded list is back, so an
-          // unhide doesn't push it off the end (R5 n7).
+          // unhide doesn't push it off the end (R5 n7) — but cap the walk at
+          // pageCount + 1 pages: one unhide shifts the window by one post, and
+          // if the old last post is gone entirely (deleted, hidden in
+          // another tab, moderated) an uncapped loop would page through the
+          // whole stream one request at a time (webui#111 R7 m3).
           const pageCount = cursorsRef.current.length
+          const maxPages = pageCount + 1
           const loadedPosts = postsRef.current || []
           const lastUri = loadedPosts.length > 0 ? loadedPosts[loadedPosts.length - 1].uri : null
           const seen = new Set<string>()
@@ -181,6 +186,7 @@ export function StreamPage({
             setAuthorAvatars((prev) => ({ ...prev, ...(res.authorAvatars || {}) }))
             next = res.cursor || null
             cursor = next
+            if (i + 1 >= maxPages) break // R7 m3: never page past pageCount + 1
             if (i + 1 >= pageCount && (!lastUri || seen.has(lastUri))) break
             if (!cursor) break
           }

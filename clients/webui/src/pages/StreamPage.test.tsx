@@ -192,6 +192,27 @@ describe('StreamPage', () => {
     // is back — an unhide must not push it off the end of the loaded list.
     expect(screen.getByText('post e')).toBeTruthy()
   })
+
+  it('R7 m3: the unhide refetch is capped at pageCount + 1 even if the last post is gone', async () => {
+    // Positional mock, 8 posts, page size 2; b hidden before any load.
+    positional = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => post(k))
+    hiddenUris.add('at://did:plc:x/app.vibe.post/b')
+    renderStream()
+    await waitFor(() => expect(screen.getByText('post c')).toBeTruthy()) // page 1: a, c
+    fireEvent.click(screen.getByRole('button', { name: 'show more posts' }))
+    await waitFor(() => expect(screen.getByText('post e')).toBeTruthy()) // page 2: d, e
+    // The last loaded post (e) disappears server-side (deleted/moderated):
+    positional = positional.filter((m) => m.uri !== 'at://did:plc:x/app.vibe.post/e')
+    const callsBefore = streamCalls.length
+    const { unhideMessage } = await import('../lib/hides')
+    await unhideMessage('at://did:plc:x/app.vibe.post/b')
+    await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
+    // 2 pages were loaded, so the refetch may fetch at most 3 (pageCount + 1) —
+    // an uncapped loop would page through all remaining posts (4 requests).
+    expect(streamCalls.length - callsBefore).toBe(3)
+    expect(screen.getByText('post c')).toBeTruthy() // mi8 still holds
+    expect(screen.queryByText('post h')).toBeNull() // the tail is NOT rendered
+  })
 })
 
 // service#105 R1 note: the "new posts" banner counts posts, not reorders.
