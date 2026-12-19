@@ -2,6 +2,7 @@ import type { MemberVisibility, Topic } from '../../types'
 import { ROLES } from '../../lib/topics'
 import { ModeratorsSection } from './ModeratorsSection'
 import { ModerationSection } from './ModerationSection'
+import { OwnershipSection } from './OwnershipSection'
 
 // The topic settings popup (member visibility), moved out of TopicsPage
 // (vibe-topics #152).
@@ -18,6 +19,7 @@ export function SettingsDialog({
   onClose,
   onViewMessages,
   onSave,
+  onOwnershipChanged,
 }: {
   topic: Topic
   popupPos: { x: number; y: number } | null
@@ -31,6 +33,7 @@ export function SettingsDialog({
   onClose: () => void
   onViewMessages: (t: Topic) => void
   onSave: (e: React.FormEvent) => void
+  onOwnershipChanged?: () => void
 }) {
   return (
     <div
@@ -64,6 +67,10 @@ export function SettingsDialog({
       </button>
       <ModeratorsSection topic={topic} />
       <ModerationSection topic={topic} />
+      {/* key={topic.uri} (webui#113 R1 m1): the popup is not modal, so
+          without the remount a topic switch would keep the previous
+          topic's handover target and shown state. */}
+      <OwnershipSection key={topic.uri} topic={topic} onOwnershipChanged={onOwnershipChanged} />
       <form className="settings-form" onSubmit={onSave}>
         <h3>visibility</h3>
         <p className="hint">choose who can see you as a member of this topic</p>

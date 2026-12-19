@@ -31,13 +31,54 @@ function eventText(kind: string, name?: string): string {
   }
 }
 
+// Handover notifications name the topic and link to its stream
+// (webui#113 R1 mi4/n3): subjectUri is the topic URI, resolved to a name
+// once per URI and cached. Until the name resolves the row is plain text.
+const topicNameCache = new Map<string, string>()
+
+async function topicNameOf(uri: string): Promise<string> {
+  const cached = topicNameCache.get(uri)
+  if (cached) return cached
+  try {
+    const res = await api<{ topic?: { name?: string } }>(`/api/v1/topics/item?uri=${encodeURIComponent(uri)}`)
+    const name = res.topic?.name ?? uri
+    topicNameCache.set(uri, name)
+    return name
+  } catch {
+    return uri
+  }
+}
+
+function HandoverRow({ n, onOpenTopic }: { n: NotificationEvent; onOpenTopic?: (uri: string, name: string) => void }) {
+  const [name, setName] = useState<string | null>(topicNameCache.get(n.subjectUri) ?? null)
+  useEffect(() => {
+    if (name !== null) return
+    let dead = false
+    void topicNameOf(n.subjectUri).then((nm) => { if (!dead) setName(nm) })
+    return () => { dead = true }
+  }, [n.subjectUri, name])
+  const label = n.kind === 'handover_offer'
+    ? `offered you ownership of ${name ?? 'a topic'}`
+    : `accepted ownership of ${name ?? 'a topic'} you handed over`
+  if (name === null || !onOpenTopic) return <span className="notif-text">{label}</span>
+  return (
+    <button
+      type="button"
+      className="notif-text notif-link"
+      onClick={() => onOpenTopic(n.subjectUri, name)}
+    >
+      {label}
+    </button>
+  )
+}
+
 // NotificationsMenu is the header's notifications affordance: a blue
 // dot while unreadCount > 0, and an anchored popup listing the latest
 // events (vibe-topics #40). Opening the popup marks everything seen
 // (PUT /api/v1/notifications/seen — the per-user marker advances to
 // now, so the dot clears). Dismissal mirrors the settings menu:
 // click outside or Escape; Escape restores focus to the toggle.
-export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onOpenRegistrations, onError }: {
+export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onOpenRegistrations, onOpenTopic, onError }: {
   onOpenProfile: (did: string) => void
   // Opens a profile page, where connection notifications link (#154).
   onOpenProfilePage: (did: string) => void
@@ -47,6 +88,9 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
   // notifications link (#145) — the decision UI with the registration
   // info lives there, not on the bare notification row.
   onOpenRegistrations?: () => void
+  // Opens a topic's stream, where handover notifications link (#87
+  // slice 3 R1 mi4): the accept banner lives in that topic's settings.
+  onOpenTopic?: (uri: string, name: string) => void
   // Shows a failed action, as the rest of the app does (#60 R1 W21).
   onError?: (msg: string) => void
 }) {
@@ -257,7 +301,11 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
               {n.kind !== 'registration' && (
                 <AuthorName name={n.actorName} did={n.actorDid} onOpen={onOpenProfile} />
               )}
-              {postUri ? (
+              {n.kind === 'handover_offer' || n.kind === 'handover_accepted' ? (
+                // Handover events name the topic and link to its stream;
+                // subjectUri is the topic URI, not a post (#87 slice 3).
+                <HandoverRow n={n} onOpenTopic={onOpenTopic} />
+              ) : postUri ? (
                 // A button, not href="#": no bare-# new tab, and the post
                 // page takes focus when this popup unmounts (#43 R1 F7).
                 <button

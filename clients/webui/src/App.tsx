@@ -262,6 +262,7 @@ function AppShell() {
             onError={setMessage}
             onOpenPost={(link) => navigate(postPath(link.postUri, link.parentUri))}
             onOpenRegistrations={() => navigate('/admin/registrations')}
+            onOpenTopic={(uri, name) => navigate(`/?topic=${encodeURIComponent(name)}&uri=${encodeURIComponent(uri)}`)}
           />
           <div className="settings-menu">
             <button

@@ -193,9 +193,24 @@ export function TopicList({
             </div>
             {subscribed ? (
               <>
-                <button className="secondary" onClick={() => void onUnsubscribe(t)}>
-                  unsubscribe
-                </button>
+                {/* #87 slice 3: the creator cannot unsubscribe from their
+                    own topic (the server answers 409) — point at the
+                    handover control in topic settings instead. */}
+                {t.creator && t.creator === currentDID() ? (
+                  <button
+                    className="secondary"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      void onOpenSettings(t)
+                    }}
+                  >
+                    hand over ownership to unsubscribe
+                  </button>
+                ) : (
+                  <button className="secondary" onClick={() => void onUnsubscribe(t)}>
+                    unsubscribe
+                  </button>
+                )}
                 <a
                   href="#"
                   className="settings-link"

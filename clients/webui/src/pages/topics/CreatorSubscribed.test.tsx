@@ -62,22 +62,27 @@ describe('creating a topic', () => {
   it('shows the new topic as subscribed before the index catches up', async () => {
     createAnswer = { topic: { uri: created.uri }, subscriptionUri: `at://${ME}/app.vibe.subscription/sub-x` }
     await createTopic()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'unsubscribe' })).toBeTruthy())
+    // #87 slice 3 (webui#113 R1 G1): the creator cannot unsubscribe, so
+    // the row offers the handover control instead of an unsubscribe button.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'hand over ownership to unsubscribe' })).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'unsubscribe' })).toBeNull()
     expect(screen.queryByText(/you created this topic but aren't subscribed/)).toBeNull()
     expect(setMessage).toHaveBeenCalledWith('topic created, and you are subscribed to it')
   })
 
-  // #64 R1 W30: the index may not have the subscription yet, so
-  // unsubscribe uses the URI the create returned instead of asking it.
-  it('unsubscribes with the returned URI before the index has it', async () => {
+  // #87 slice 3 (webui#113 R1 G1): the creator-unsubscribe path this test
+  // encoded is deliberately removed — the button routes to the handover
+  // control in topic settings and no subscription DELETE is made. (The
+  // returned-URI unsubscribe path in useSubscriptions stays alive for
+  // ordinary members who subscribed via handleSubscribe.)
+  it('routes the creator to handover instead of unsubscribing', async () => {
     const subUri = `at://${ME}/app.vibe.subscription/sub-x`
     createAnswer = { topic: { uri: created.uri }, subscriptionUri: subUri }
     await createTopic()
-    fireEvent.click(await screen.findByRole('button', { name: 'unsubscribe' }))
-    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
-    expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ uri: subUri })
+    fireEvent.click(await screen.findByRole('button', { name: 'hand over ownership to unsubscribe' }))
+    await screen.findByRole('dialog', { name: 'settings for brand-new' })
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
     expect(calls.some((c) => c.path.startsWith('/api/v1/subscriptions/check'))).toBe(false)
-    await screen.findByRole('button', { name: 'subscribe' })
   })
 
   it('says so when the subscription write failed, and offers subscribe', async () => {

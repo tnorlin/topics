@@ -120,6 +120,7 @@ export function TopicsPage({
             onEnterParent={listing.setParentUri}
             onSubscribe={(t) => void subs.handleSubscribe(t)}
             onUnsubscribe={(t) => void subs.handleUnsubscribe(t)}
+            onOpenSettings={(t) => void settings.openSettings(t)}
           />
           <h2>all topics</h2>
         </>
@@ -201,6 +202,14 @@ export function TopicsPage({
           onClose={() => settings.setSettingsTopic(null)}
           onViewMessages={viewMessages}
           onSave={(e) => void settings.saveSettings(e)}
+          onOwnershipChanged={() => {
+            // webui#113 R2 n5: after an accepted handover the list and
+            // subscriptions still show the old owner until the index
+            // moves — refresh both, and re-search unconditionally (not
+            // only when a route topic is set).
+            void subs.refreshSubscribed()
+            void listing.runSearch(listing.search, listing.parentUri)
+          }}
         />
       )}
       <JoinForms
