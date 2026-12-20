@@ -10,6 +10,9 @@ const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: 
 let actions: unknown[] = []
 let getStatus = 200
 let putError: (() => never) | null = null
+let listCursor = ''
+let hangNextList = false
+let rejectList: ((e: unknown) => void) | null = null
 const calls: { path: string; method: string; body?: Record<string, unknown> }[] = []
 
 vi.mock('../../api', async (orig) => {
@@ -22,7 +25,14 @@ vi.mock('../../api', async (orig) => {
       calls.push({ path, method, body: opts.body ? JSON.parse(String(opts.body)) : undefined })
       if (path.startsWith('/api/v1/moderation?')) {
         if (getStatus !== 200) throw new real.APIError(getStatus, 'forbidden')
-        return { actions: [...actions] }
+        const cur = new URLSearchParams(path.split('?')[1]).get('cursor') ?? ''
+        if (hangNextList && cur !== '') {
+          // Hold the request until the test rejects it (topic-switch probes).
+          return new Promise((_, rej) => {
+            rejectList = rej
+          })
+        }
+        return { actions: [...actions], cursor: cur === '' ? listCursor : '' }
       }
       if (path === '/api/v1/moderation' && method === 'PUT') {
         if (putError) putError()
@@ -61,6 +71,9 @@ beforeEach(() => {
   ]
   getStatus = 200
   putError = null
+  listCursor = ''
+  hangNextList = false
+  rejectList = null
   calls.length = 0
   resetPendingModeration()
 })
@@ -263,5 +276,41 @@ describe('ModerationSection', () => {
     fireEvent.change(screen.getByLabelText('handle of the member to sanction'), { target: { value: 'bob' } })
     fireEvent.click(screen.getByRole('button', { name: 'apply' }))
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('subject is not a member of the topic'))
+  })
+
+  it('hides immediately on a topic switch until the new topic loads (webui#114 R1 n1)', async () => {
+    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    const { container, rerender } = render(<ModerationSection topic={topic as never} />)
+    await screen.findByText(/Bob — warn/)
+    expect(container.querySelector('section.moderation')).not.toBeNull()
+    getStatus = 403
+    rerender(<ModerationSection topic={topicB as never} />)
+    // The effect resets allowed within act: no flash of B's section while
+    // B's 403 is still in flight.
+    expect(container.querySelector('section.moderation')).toBeNull()
+    await waitFor(() => expect(calls.some((c) => c.path.includes(encodeURIComponent(topicB.uri)))).toBe(true))
+    expect(container.querySelector('section.moderation')).toBeNull()
+  })
+
+  it('drops a stale show-more error from the previous topic (webui#114 R1 mi1)', async () => {
+    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    listCursor = '1'
+    hangNextList = true
+    const view = render(<ModerationSection topic={topic as never} />)
+    await screen.findByText(/Bob — warn/)
+    fireEvent.click(screen.getByRole('button', { name: 'show more' }))
+    // A's next page is in flight (the mock holds it). Switch to B, which
+    // loads the same actions and keeps a cursor, so its show-more button
+    // observes the busy flag.
+    view.rerender(<ModerationSection topic={topicB as never} />)
+    await screen.findByText(/Bob — warn/)
+    hangNextList = false
+    rejectList?.(new APIError(500, 'stale page error'))
+    // A's rejection settles: busy clears (finally), and the guarded catch
+    // must not have written the error into B's status.
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'show more' }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    expect(screen.getByRole('status').textContent).not.toContain('stale page error')
   })
 })

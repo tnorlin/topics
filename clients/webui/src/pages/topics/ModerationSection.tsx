@@ -114,8 +114,9 @@ export function resetPendingModeration(): void {
 }
 
 // namesOf resolves a set of DIDs to display names with ONE profile GET per
-// DID (webui#112 R1 mi2), falling back to handle then DID.
-async function namesOf(dids: string[]): Promise<Map<string, string>> {
+// DID (webui#112 R1 mi2), falling back to handle then DID. Exported for the
+// handover history section (slice 4), which resolves the same way.
+export async function namesOf(dids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   await Promise.all(
     [...new Set(dids)].map(async (did) => {
@@ -187,6 +188,10 @@ export function ModerationSection({ topic }: { topic: Topic }) {
 
   useEffect(() => {
     const cur = ++seq.current
+    // Hide until this topic's load proves otherwise, so a switch from a
+    // moderated topic to one the user cannot moderate never flashes the
+    // section (same fix as HandoverHistorySection, webui#114 R1 n1).
+    setAllowed(false)
     setEntries([])
     setCursor('')
     setLoaded(false)
@@ -325,11 +330,17 @@ export function ModerationSection({ topic }: { topic: Topic }) {
           className="secondary"
           disabled={busy}
           onClick={() => void (async () => {
+            const cur = seq.current
             setBusy(true)
             try {
-              await loadPage(topic.uri, seq.current, cursor, true)
+              await loadPage(topic.uri, cur, cursor, true)
             } catch (e) {
-              setStatus(e instanceof APIError ? e.message : 'could not load more actions')
+              // Guard the error too: a page requested for the previous
+              // topic must not land its error on this topic's section
+              // (webui#114 R1 mi1; pre-existing shape, fixed here too).
+              if (cur === seq.current) {
+                setStatus(e instanceof APIError ? e.message : 'could not load more actions')
+              }
             } finally {
               setBusy(false)
             }

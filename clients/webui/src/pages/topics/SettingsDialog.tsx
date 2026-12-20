@@ -3,6 +3,7 @@ import { ROLES } from '../../lib/topics'
 import { ModeratorsSection } from './ModeratorsSection'
 import { ModerationSection } from './ModerationSection'
 import { OwnershipSection } from './OwnershipSection'
+import { HandoverHistorySection } from './HandoverHistorySection'
 
 // The topic settings popup (member visibility), moved out of TopicsPage
 // (vibe-topics #152).
@@ -71,6 +72,7 @@ export function SettingsDialog({
           without the remount a topic switch would keep the previous
           topic's handover target and shown state. */}
       <OwnershipSection key={topic.uri} topic={topic} onOwnershipChanged={onOwnershipChanged} />
+      <HandoverHistorySection topic={topic} />
       <form className="settings-form" onSubmit={onSave}>
         <h3>visibility</h3>
         <p className="hint">choose who can see you as a member of this topic</p>
