@@ -181,6 +181,11 @@ export function topicFromWire(t: Topic): Topic {
     // Only meaningful for invited/hidden; ignore anything else the wire
     // carries (#48 review R1 F7).
     inviteSettings: undefined,
+    // protojson emits int64 as a string and EmitUnpopulated emits
+    // archived:false / archivedAt:"0" for live topics; normalize so
+    // callers can rely on a boolean and a numeric string (#91 step 4).
+    archived: t.archived === true,
+    archivedAt: String(t.archivedAt ?? '0'),
   }
   // The wire's invite rights are proto enum strings, any case.
   const isv = t.inviteSettings as { rights?: string; selectedDids?: string[] } | undefined

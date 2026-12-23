@@ -37,13 +37,17 @@ describe('MediaAttachment', () => {
     expect(el.getAttribute('loading')).toBe('lazy')
     expect(el.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(el.alt).toBe('a cat')
-    expect(el.style.aspectRatio).toBe(String(1920 / 1080))
+    // jsdom 29 serializes a bare-number aspect-ratio as the CSS <ratio>
+    // form "N / 1" on read-back (jsdom 26 kept the bare string); compare
+    // the numeric value so the assertion holds on both.
+    expect(parseFloat(el.style.aspectRatio)).toBe(1920 / 1080)
   })
 
   it('reserves the aspect-ratio box on the click-to-load placeholder', () => {
     render(<MediaAttachment media={[img]} />)
     const wrap = document.querySelector('.media-load-wrap') as HTMLElement
-    expect(wrap.style.aspectRatio).toBe(String(1920 / 1080))
+    // Same jsdom 29 "N / 1" normalization as above — compare numerically.
+    expect(parseFloat(wrap.style.aspectRatio)).toBe(1920 / 1080)
     const btn = screen.getByRole('button')
     expect(btn.getAttribute('aria-label')).toContain('a cat')
   })

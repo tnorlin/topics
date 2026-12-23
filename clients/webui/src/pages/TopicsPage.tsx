@@ -210,6 +210,14 @@ export function TopicsPage({
             void subs.refreshSubscribed()
             void listing.runSearch(listing.search, listing.parentUri)
           }}
+          onArchiveChanged={() => {
+            // #91 slice C: after an archive/unarchive/delete the list
+            // still shows the old state until the index moves — refresh
+            // both, same as the handover refresh. ArchiveSection polls
+            // the topic until it is gone before calling this on delete.
+            void subs.refreshSubscribed()
+            void listing.runSearch(listing.search, listing.parentUri)
+          }}
         />
       )}
       <JoinForms

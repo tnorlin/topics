@@ -4,6 +4,7 @@ import { ModeratorsSection } from './ModeratorsSection'
 import { ModerationSection } from './ModerationSection'
 import { OwnershipSection } from './OwnershipSection'
 import { HandoverHistorySection } from './HandoverHistorySection'
+import { ArchiveSection } from './ArchiveSection'
 
 // The topic settings popup (member visibility), moved out of TopicsPage
 // (vibe-topics #152).
@@ -21,6 +22,7 @@ export function SettingsDialog({
   onViewMessages,
   onSave,
   onOwnershipChanged,
+  onArchiveChanged,
 }: {
   topic: Topic
   popupPos: { x: number; y: number } | null
@@ -35,6 +37,7 @@ export function SettingsDialog({
   onViewMessages: (t: Topic) => void
   onSave: (e: React.FormEvent) => void
   onOwnershipChanged?: () => void
+  onArchiveChanged?: () => void
 }) {
   return (
     <div
@@ -73,6 +76,11 @@ export function SettingsDialog({
           topic's handover target and shown state. */}
       <OwnershipSection key={topic.uri} topic={topic} onOwnershipChanged={onOwnershipChanged} />
       <HandoverHistorySection topic={topic} />
+      {/* UNKEYED (webui#114 worklog gotcha): a second key={topic.uri}
+          would collide with OwnershipSection's key and make React
+          duplicate both components; ArchiveSection resets on topic.uri
+          in its effect instead. */}
+      <ArchiveSection topic={topic} subscribed={subscribed} onArchiveChanged={onArchiveChanged} />
       <form className="settings-form" onSubmit={onSave}>
         <h3>visibility</h3>
         <p className="hint">choose who can see you as a member of this topic</p>

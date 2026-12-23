@@ -113,6 +113,10 @@ export function TopicList({
               {t.level && t.level !== 'public' && (
                 <span className="sys-badge level-badge">{t.level}</span>
               )}
+              {/* #91 step 4: an archived topic is read-only; the badge
+                  tells members before they try to post (the server
+                  refuses anyway). */}
+              {t.archived && <span className="sys-badge">archived</span>}
               <span className="count">{t.subscriberCount} subscribers</span>
               {t.description && <p>{t.description}</p>}
               {ownAudience && <p className="vis-note">{ownAudience}</p>}

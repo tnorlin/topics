@@ -88,4 +88,17 @@ describe('topicFromWire', () => {
     const open = { ...wire, level: 'LEVEL_PUBLIC' } as unknown as Topic
     expect(topicFromWire(open).inviteSettings).toBeUndefined()
   })
+  it('normalizes the archive fields (#91 step 4: protojson int64 is a string)', () => {
+    // EmitUnpopulated emits archived:false / archivedAt:"0" for live topics.
+    const live = topicFromWire({ ...wire, archived: false, archivedAt: '0' } as unknown as Topic)
+    expect(live.archived).toBe(false)
+    expect(live.archivedAt).toBe('0')
+    const archived = topicFromWire({ ...wire, archived: true, archivedAt: '1766430000000000' } as unknown as Topic)
+    expect(archived.archived).toBe(true)
+    expect(archived.archivedAt).toBe('1766430000000000')
+    // Missing keys (older servers) read as live.
+    const missing = topicFromWire(wire)
+    expect(missing.archived).toBe(false)
+    expect(missing.archivedAt).toBe('0')
+  })
 })

@@ -29,6 +29,16 @@ export interface Topic {
   level?: TopicLevel
   inviteSettings?: TopicInviteSettings
   parentUri?: string
+  // True when the topic is archived — read-only (vibe-topics #91 step 4).
+  // Set only via SetTopicArchived by the topic's creator; reads are
+  // unchanged, topic-scoped writes are refused (except unsubscribe,
+  // unarchive, delete and the caller's own record removals).
+  archived?: boolean
+  // When the topic was archived, unix MICROSECONDS — protojson emits
+  // int64 as a string, and EmitUnpopulated emits "0" for a live topic.
+  // The #91 step-4 delete freeze (7 days) runs from this timestamp, so a
+  // re-archive refreshes it.
+  archivedAt?: string
 }
 
 export interface MemberVisibility {
