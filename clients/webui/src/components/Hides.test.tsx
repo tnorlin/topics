@@ -67,16 +67,16 @@ describe('hide actions', () => {
     const onHide = vi.fn()
     const onUnhide = vi.fn()
     window.addEventListener(HIDES_CHANGED, onHide)
-    await hideMessage('at://did:plc:a/app.vibe.post/p1')
+    await hideMessage('at://did:plc:a/eu.topicsapp.post/p1')
     window.removeEventListener(HIDES_CHANGED, onHide)
     window.addEventListener(HIDES_CHANGED, onUnhide)
-    await unhideMessage('at://did:plc:a/app.vibe.post/p1')
+    await unhideMessage('at://did:plc:a/eu.topicsapp.post/p1')
     window.removeEventListener(HIDES_CHANGED, onUnhide)
     expect(onHide).toHaveBeenCalledOnce()
     expect(onUnhide).toHaveBeenCalledOnce()
     expect(writes()).toEqual([
-      { path: '/api/v1/hides', method: 'PUT', body: { uri: 'at://did:plc:a/app.vibe.post/p1' } },
-      { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/app.vibe.post/p1' } },
+      { path: '/api/v1/hides', method: 'PUT', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p1' } },
+      { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p1' } },
     ])
   })
 
@@ -84,11 +84,11 @@ describe('hide actions', () => {
     answers['/api/v1/hides'] = {
       hides: [
         {
-          uri: 'at://x/app.vibe.post/1',
+          uri: 'at://x/eu.topicsapp.post/1',
           hiddenAt: 42,
           subject: 'hello',
           contentExcerpt: 'first 140 runes…',
-          topicUri: 'at://did:plc:x/app.vibe.topic/t',
+          topicUri: 'at://did:plc:x/eu.topicsapp.topic/t',
           topicName: 'golang',
           authorDid: 'did:plc:x',
           authorName: 'xena',
@@ -103,11 +103,11 @@ describe('hide actions', () => {
     expect(page).toEqual({
       posts: [
         {
-          uri: 'at://x/app.vibe.post/1',
+          uri: 'at://x/eu.topicsapp.post/1',
           hiddenAt: '42',
           subject: 'hello',
           contentExcerpt: 'first 140 runes…',
-          topicUri: 'at://did:plc:x/app.vibe.topic/t',
+          topicUri: 'at://did:plc:x/eu.topicsapp.topic/t',
           topicName: 'golang',
           authorDid: 'did:plc:x',
           authorName: 'xena',
@@ -119,11 +119,11 @@ describe('hide actions', () => {
 
   it('HideButton hides and reports the hidden URI to drop it locally', async () => {
     const onHidden = vi.fn()
-    render(<HideButton uri="at://did:plc:a/app.vibe.post/p9" onHidden={onHidden} onError={setMessage} />)
+    render(<HideButton uri="at://did:plc:a/eu.topicsapp.post/p9" onHidden={onHidden} onError={setMessage} />)
     fireEvent.click(screen.getByRole('button', { name: 'hide this post' }))
-    await waitFor(() => expect(onHidden).toHaveBeenCalledWith('at://did:plc:a/app.vibe.post/p9'))
+    await waitFor(() => expect(onHidden).toHaveBeenCalledWith('at://did:plc:a/eu.topicsapp.post/p9'))
     expect(writes()).toEqual([
-      { path: '/api/v1/hides', method: 'PUT', body: { uri: 'at://did:plc:a/app.vibe.post/p9' } },
+      { path: '/api/v1/hides', method: 'PUT', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p9' } },
     ])
   })
 
@@ -132,7 +132,7 @@ describe('hide actions', () => {
     const { api } = await import('../api')
     vi.mocked(api).mockRejectedValueOnce(new APIError(0, 'post not found'))
     const onHidden = vi.fn()
-    render(<HideButton uri="at://did:plc:a/app.vibe.post/gone" onHidden={onHidden} onError={setMessage} />)
+    render(<HideButton uri="at://did:plc:a/eu.topicsapp.post/gone" onHidden={onHidden} onError={setMessage} />)
     fireEvent.click(screen.getByRole('button', { name: 'hide this post' }))
     await waitFor(() => expect(setMessage).toHaveBeenCalledWith('post not found'))
     expect(onHidden).not.toHaveBeenCalled()
@@ -143,22 +143,22 @@ describe('HiddenPostsPage', () => {
   it('lists hidden posts and unhides one', async () => {
     answers['/api/v1/hides'] = {
       hides: [
-        { uri: 'at://did:plc:a/app.vibe.post/p1', hiddenAt: 1700000000000000 },
-        { uri: 'at://did:plc:b/app.vibe.post/p2', hiddenAt: 1699999999000000 },
+        { uri: 'at://did:plc:a/eu.topicsapp.post/p1', hiddenAt: 1700000000000000 },
+        { uri: 'at://did:plc:b/eu.topicsapp.post/p2', hiddenAt: 1699999999000000 },
       ],
       cursor: '',
     }
     render(<HiddenPostsPage />)
-    await waitFor(() => expect(screen.getByText('at://did:plc:a/app.vibe.post/p1')).toBeTruthy())
-    expect(screen.getByText('at://did:plc:b/app.vibe.post/p2')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'unhide at://did:plc:a/app.vibe.post/p1' }))
+    await waitFor(() => expect(screen.getByText('at://did:plc:a/eu.topicsapp.post/p1')).toBeTruthy())
+    expect(screen.getByText('at://did:plc:b/eu.topicsapp.post/p2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'unhide at://did:plc:a/eu.topicsapp.post/p1' }))
     await waitFor(() =>
       expect(writes()).toEqual([
-        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/app.vibe.post/p1' } },
+        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p1' } },
       ]),
     )
-    await waitFor(() => expect(screen.queryByText('at://did:plc:a/app.vibe.post/p1')).toBeNull())
-    expect(screen.getByText('at://did:plc:b/app.vibe.post/p2')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('at://did:plc:a/eu.topicsapp.post/p1')).toBeNull())
+    expect(screen.getByText('at://did:plc:b/eu.topicsapp.post/p2')).toBeTruthy()
   })
 
   it('shows the empty state', async () => {
@@ -171,7 +171,7 @@ describe('HiddenPostsPage', () => {
     answers['/api/v1/hides'] = {
       hides: [
         {
-          uri: 'at://did:plc:a/app.vibe.post/p1',
+          uri: 'at://did:plc:a/eu.topicsapp.post/p1',
           hiddenAt: '1700000000000000',
           subject: 'hello world',
           topicName: 'golang',
@@ -192,7 +192,7 @@ describe('HiddenPostsPage', () => {
     answers['/api/v1/hides'] = {
       hides: [
         {
-          uri: 'at://did:plc:a/app.vibe.post/r1',
+          uri: 'at://did:plc:a/eu.topicsapp.post/r1',
           hiddenAt: '1700000000000000',
           subject: '',
           contentExcerpt: 'this is a reply excerpt…',
@@ -214,13 +214,13 @@ describe('undo toast', () => {
     render(<HiddenUndoToast onError={setMessage} />)
     fireEvent(
       window,
-      new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/app.vibe.post/p7' } }),
+      new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/eu.topicsapp.post/p7' } }),
     )
     await waitFor(() => expect(screen.getByText('post hidden')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'undo' }))
     await waitFor(() =>
       expect(writes()).toEqual([
-        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/app.vibe.post/p7' } },
+        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p7' } },
       ]),
     )
     await waitFor(() => expect(screen.queryByText('post hidden')).toBeNull())
@@ -228,14 +228,14 @@ describe('undo toast', () => {
 
   it('stacks: two hides within the window keep both undos (R2 mi6)', async () => {
     render(<HiddenUndoToast onError={setMessage} />)
-    fireEvent(window, new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/app.vibe.post/p1' } }))
-    fireEvent(window, new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/app.vibe.post/p2' } }))
+    fireEvent(window, new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/eu.topicsapp.post/p1' } }))
+    fireEvent(window, new CustomEvent(HIDE_ANNOUNCE, { detail: { uri: 'at://did:plc:a/eu.topicsapp.post/p2' } }))
     await waitFor(() => expect(screen.getAllByText('post hidden')).toHaveLength(2))
     const undos = screen.getAllByRole('button', { name: 'undo' })
     fireEvent.click(undos[0])
     await waitFor(() =>
       expect(writes()).toEqual([
-        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/app.vibe.post/p1' } },
+        { path: '/api/v1/hides', method: 'DELETE', body: { uri: 'at://did:plc:a/eu.topicsapp.post/p1' } },
       ]),
     )
     // The other toast survives.
@@ -245,9 +245,9 @@ describe('undo toast', () => {
 
 describe('ThreadBlock hides', () => {
   const parent = {
-    uri: 'at://did:plc:owner/app.vibe.post/parent',
+    uri: 'at://did:plc:owner/eu.topicsapp.post/parent',
     cid: 'cp',
-    topicUri: 'at://did:plc:owner/app.vibe.topic/t',
+    topicUri: 'at://did:plc:owner/eu.topicsapp.topic/t',
     topicName: 't',
     authorDid: 'did:plc:owner',
     authorName: 'Owner',
@@ -258,7 +258,7 @@ describe('ThreadBlock hides', () => {
     createdAt: '1',
   }
   const reply = {
-    uri: 'at://did:plc:x/app.vibe.post/r0',
+    uri: 'at://did:plc:x/eu.topicsapp.post/r0',
     cid: 'c0',
     topicUri: parent.topicUri,
     topicName: 't',

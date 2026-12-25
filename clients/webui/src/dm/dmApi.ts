@@ -1,6 +1,6 @@
 // The PDS's DM methods (topics-api pkg/atproto/dm.go), through the BFF.
 // Every DID, device id and secret travels in the body, never in the URL.
-import { api } from '../api'
+import { DM_XRPC_PREFIX, api } from '../api'
 
 export type DeviceAuth = { deviceId: number; deviceSecret: string }
 export type SignedKey = { keyId: number; publicKey: string; signature: string }
@@ -127,7 +127,7 @@ export interface DmApi {
 }
 
 function call<T>(method: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  return api<T>(`/xrpc/app.vibe.dm.${method}`, { method: 'POST', body: JSON.stringify(body), signal })
+  return api<T>(DM_XRPC_PREFIX + method, { method: 'POST', body: JSON.stringify(body), signal })
 }
 
 export const dmApi: DmApi = {

@@ -171,7 +171,7 @@ describe('block from a request', () => {
 
 describe('MessageBody for a blocked author', () => {
   const msg = {
-    uri: 'at://did:plc:x/app.vibe.post/1', cid: 'c', topicUri: 't', topicName: 'mine', authorDid: 'did:plc:x',
+    uri: 'at://did:plc:x/eu.topicsapp.post/1', cid: 'c', topicUri: 't', topicName: 'mine', authorDid: 'did:plc:x',
     authorName: 'Xena', subject: 'hello', content: 'secret words', hashtags: [], createdAt: '1',
   }
   it('collapses the post until asked', () => {
@@ -191,9 +191,9 @@ describe('MessageBody for a blocked author', () => {
 // R1 W23: the topic page and reply threads render posts themselves, so
 // they collapse a blocked author's post too, keeping delete outside.
 describe('collapsed posts outside MessageBody', () => {
-  const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'mine', creator: 'did:plc:me' }
+  const topic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'mine', creator: 'did:plc:me' }
   const post = {
-    uri: 'at://did:plc:x/app.vibe.post/1', cid: 'c', topicUri: topic.uri, topicName: 'mine', authorDid: 'did:plc:x',
+    uri: 'at://did:plc:x/eu.topicsapp.post/1', cid: 'c', topicUri: topic.uri, topicName: 'mine', authorDid: 'did:plc:x',
     authorName: 'Xena', subject: '', content: 'secret words', hashtags: [], createdAt: '1', authorBlocked: true,
   }
   it('the topic page collapses the post and keeps delete', () => {
@@ -235,11 +235,11 @@ describe('collapsed posts outside MessageBody', () => {
   it('a thread collapses a reply by a blocked author', async () => {
     answers['/api/v1/messages?'] = {
       messages: [
-        { ...post, uri: 'at://did:plc:x/app.vibe.post/r1', content: 'blocked reply', replyTo: 'at://did:plc:c/app.vibe.post/p' },
-        { ...post, uri: 'at://did:plc:c/app.vibe.post/r2', authorDid: 'did:plc:c', authorName: 'Cleo', content: 'open reply', authorBlocked: false },
+        { ...post, uri: 'at://did:plc:x/eu.topicsapp.post/r1', content: 'blocked reply', replyTo: 'at://did:plc:c/eu.topicsapp.post/p' },
+        { ...post, uri: 'at://did:plc:c/eu.topicsapp.post/r2', authorDid: 'did:plc:c', authorName: 'Cleo', content: 'open reply', authorBlocked: false },
       ],
     }
-    const parent = { ...post, uri: 'at://did:plc:c/app.vibe.post/p', authorDid: 'did:plc:c', authorBlocked: false, replyCount: 2 }
+    const parent = { ...post, uri: 'at://did:plc:c/eu.topicsapp.post/p', authorDid: 'did:plc:c', authorBlocked: false, replyCount: 2 }
     render(<ThreadBlock msg={parent} avatars={{}} onReplied={() => {}} onError={() => {}} onOpenProfile={() => {}} initiallyExpanded />)
     expect(await screen.findByText('open reply')).toBeTruthy()
     expect(screen.queryByText('blocked reply')).toBeNull()

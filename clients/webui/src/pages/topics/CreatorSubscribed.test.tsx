@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 // vibe-topics #174: creating a topic subscribes its creator, a creator
 // who isn't subscribed is told so, and appointed moderators can delete.
 const ME = 'did:plc:me'
-const generic = { uri: 'at://vibe.system/app.vibe.topic/generic', name: 'generic', isSystem: true, creator: 'did:plc:system' }
-const created = { uri: `at://${ME}/app.vibe.topic/new`, name: 'brand-new', creator: ME, parentUri: generic.uri, subscriberCount: 0 }
+const generic = { uri: 'at://vibe.system/eu.topicsapp.topic/generic', name: 'generic', isSystem: true, creator: 'did:plc:system' }
+const created = { uri: `at://${ME}/eu.topicsapp.topic/new`, name: 'brand-new', creator: ME, parentUri: generic.uri, subscriberCount: 0 }
 let listed: Record<string, unknown>[] = []
 let createAnswer: Record<string, unknown> = {}
 const setMessage = vi.fn()
@@ -60,7 +60,7 @@ async function createTopic() {
 
 describe('creating a topic', () => {
   it('shows the new topic as subscribed before the index catches up', async () => {
-    createAnswer = { topic: { uri: created.uri }, subscriptionUri: `at://${ME}/app.vibe.subscription/sub-x` }
+    createAnswer = { topic: { uri: created.uri }, subscriptionUri: `at://${ME}/eu.topicsapp.subscription/sub-x` }
     await createTopic()
     // #87 slice 3 (webui#113 R1 G1): the creator cannot unsubscribe, so
     // the row offers the handover control instead of an unsubscribe button.
@@ -76,7 +76,7 @@ describe('creating a topic', () => {
   // returned-URI unsubscribe path in useSubscriptions stays alive for
   // ordinary members who subscribed via handleSubscribe.)
   it('routes the creator to handover instead of unsubscribing', async () => {
-    const subUri = `at://${ME}/app.vibe.subscription/sub-x`
+    const subUri = `at://${ME}/eu.topicsapp.subscription/sub-x`
     createAnswer = { topic: { uri: created.uri }, subscriptionUri: subUri }
     await createTopic()
     fireEvent.click(await screen.findByRole('button', { name: 'hand over ownership to unsubscribe' }))
@@ -95,9 +95,9 @@ describe('creating a topic', () => {
 })
 
 describe('delete in the topic panel', () => {
-  const topic = { uri: 'at://did:plc:owner/app.vibe.topic/t', name: 'club', creator: 'did:plc:owner' }
+  const topic = { uri: 'at://did:plc:owner/eu.topicsapp.topic/t', name: 'club', creator: 'did:plc:owner' }
   const post = {
-    uri: 'at://did:plc:x/app.vibe.post/1', cid: 'c', topicUri: topic.uri, topicName: 'club', authorDid: 'did:plc:x',
+    uri: 'at://did:plc:x/eu.topicsapp.post/1', cid: 'c', topicUri: topic.uri, topicName: 'club', authorDid: 'did:plc:x',
     authorName: 'Xena', subject: '', content: 'a post', hashtags: [], createdAt: '1',
   }
   function panel(moderators: string[]) {
@@ -159,7 +159,7 @@ describe('known subscriptions', () => {
   it('hand over to the index once it lists them', async () => {
     const { result } = renderHook(() => useSubscriptions(setMessage, () => {}, '', null, async () => {}))
     await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/v1/subscriptions?did='))).toBe(true))
-    act(() => result.current.markSubscribed(created.uri, `at://${ME}/app.vibe.subscription/sub-x`))
+    act(() => result.current.markSubscribed(created.uri, `at://${ME}/eu.topicsapp.subscription/sub-x`))
     // Index lag: the refresh keeps the known entry.
     await act(() => result.current.refreshSubscribed())
     expect(result.current.subscriptions).toContain(created.uri)

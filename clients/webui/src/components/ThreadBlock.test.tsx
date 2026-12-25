@@ -8,15 +8,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 // once paged (#67 R1 W33), and never strands "show more" on loading…
 // (#67 R1 W34).
 const msg = {
-  uri: 'at://did:plc:owner/app.vibe.post/parent', cid: 'cp', topicUri: 'at://did:plc:owner/app.vibe.topic/t',
+  uri: 'at://did:plc:owner/eu.topicsapp.post/parent', cid: 'cp', topicUri: 'at://did:plc:owner/eu.topicsapp.topic/t',
   topicName: 't', authorDid: 'did:plc:owner', authorName: 'Owner', subject: '', content: 'parent post',
   hashtags: [], replyCount: 1, createdAt: '1',
 }
-const existing = { uri: 'at://did:plc:x/app.vibe.post/r0', cid: 'c0', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'existing reply', hashtags: [], createdAt: '2' }
-const incoming = { uri: 'at://did:plc:y/app.vibe.post/r9', cid: 'c9', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:y', authorName: 'Yuri', subject: '', content: 'incoming reply mentioning you', hashtags: [], createdAt: '9' }
-const mine = { uri: 'at://did:plc:me/app.vibe.post/r1', cid: 'c1', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:me', authorName: 'Me', subject: '', content: 'my own reply', hashtags: [], createdAt: '3' }
-const page2 = { uri: 'at://did:plc:z/app.vibe.post/r5', cid: 'c5', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'older paged reply', hashtags: [], createdAt: '1' }
-const page3 = { uri: 'at://did:plc:z/app.vibe.post/r6', cid: 'c6', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'third paged reply', hashtags: [], createdAt: '0' }
+const existing = { uri: 'at://did:plc:x/eu.topicsapp.post/r0', cid: 'c0', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'existing reply', hashtags: [], createdAt: '2' }
+const incoming = { uri: 'at://did:plc:y/eu.topicsapp.post/r9', cid: 'c9', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:y', authorName: 'Yuri', subject: '', content: 'incoming reply mentioning you', hashtags: [], createdAt: '9' }
+const mine = { uri: 'at://did:plc:me/eu.topicsapp.post/r1', cid: 'c1', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:me', authorName: 'Me', subject: '', content: 'my own reply', hashtags: [], createdAt: '3' }
+const page2 = { uri: 'at://did:plc:z/eu.topicsapp.post/r5', cid: 'c5', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'older paged reply', hashtags: [], createdAt: '1' }
+const page3 = { uri: 'at://did:plc:z/eu.topicsapp.post/r6', cid: 'c6', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'third paged reply', hashtags: [], createdAt: '0' }
 
 type Page = { messages: unknown[]; cursor?: string }
 // Cursor-aware mock: no-cursor fetches consume a queue of first pages,
@@ -203,7 +203,7 @@ describe('ThreadBlock', () => {
   it('expands a nested subthread under a comment (#215)', async () => {
     const withChild = { ...existing, replyCount: 1 }
     firstPages = [{ messages: [withChild] }]
-    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    const child = { ...mine, uri: 'at://did:plc:me/eu.topicsapp.post/r2', content: 'nested child reply' }
     nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
     renderBlock()
     await expand()
@@ -218,7 +218,7 @@ describe('ThreadBlock', () => {
   it('folds and unfolds a comment thread (#215)', async () => {
     const withChild = { ...existing, replyCount: 1 }
     firstPages = [{ messages: [withChild] }]
-    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    const child = { ...mine, uri: 'at://did:plc:me/eu.topicsapp.post/r2', content: 'nested child reply' }
     nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
     renderBlock()
     await expand()
@@ -244,7 +244,7 @@ describe('ThreadBlock', () => {
   it('pauses the nested poll while folded and refreshes once on unfold (m3)', async () => {
     const withChild = { ...existing, replyCount: 1 }
     firstPages = [{ messages: [withChild] }]
-    const child = { ...mine, uri: 'at://did:plc:me/app.vibe.post/r2', content: 'nested child reply' }
+    const child = { ...mine, uri: 'at://did:plc:me/eu.topicsapp.post/r2', content: 'nested child reply' }
     nestedPages = { [existing.uri]: { messages: [child], cursor: '' } }
     renderBlock()
     await expand()

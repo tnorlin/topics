@@ -16,13 +16,13 @@ vi.mock('../api', async (orig) => {
     api: vi.fn(async (path: string, opts: RequestInit = {}) => {
       if (path === '/api/v1/messages' && opts.method === 'POST') {
         lastPost = JSON.parse(String(opts.body))
-        return { message: { uri: 'at://did:plc:me/app.vibe.post/new' } }
+        return { message: { uri: 'at://did:plc:me/eu.topicsapp.post/new' } }
       }
       if (path.startsWith('/api/v1/topics')) {
-        return { topics: [{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }, { uri: 'at://sys/app.vibe.topic/news', name: 'news' }] }
+        return { topics: [{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }, { uri: 'at://sys/eu.topicsapp.topic/news', name: 'news' }] }
       }
-      if (path.startsWith('/api/v1/subscriptions')) return { subscriptions: [{ topicUri: 'at://sys/app.vibe.topic/news' }] }
-      if (path.startsWith('/api/v1/ranks/topics')) return { ranks: [{ topicUri: 'at://sys/app.vibe.topic/family', rank: 200 }] }
+      if (path.startsWith('/api/v1/subscriptions')) return { subscriptions: [{ topicUri: 'at://sys/eu.topicsapp.topic/news' }] }
+      if (path.startsWith('/api/v1/ranks/topics')) return { ranks: [{ topicUri: 'at://sys/eu.topicsapp.topic/family', rank: 200 }] }
       return {}
     }),
   }
@@ -90,7 +90,7 @@ describe('StreamComposer prefill (#217)', () => {
         setMessage={() => {}}
         onOptimistic={() => {}}
         onSettled={() => {}}
-        prefillTopic={{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }}
+        prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }}
       />,
     )
     const teaser = await screen.findByPlaceholderText('write a post…')
@@ -126,14 +126,14 @@ describe('StreamComposer prefill (#217)', () => {
       onSettled: () => {},
     }
     const view = render(
-      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }} />,
+      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }} />,
     )
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
     const field = (await screen.findByPlaceholderText('topic (type to search…)')) as HTMLInputElement
     await waitFor(() => expect(field.value).toBe('family'))
     // The stream filter moves to news; the composer re-resolves.
     view.rerender(
-      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/app.vibe.topic/news', name: 'news' }} />,
+      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/news', name: 'news' }} />,
     )
     await waitFor(() => expect(field.value).toBe('news'))
   })
@@ -147,7 +147,7 @@ describe('StreamComposer prefill (#217)', () => {
         setMessage={() => {}}
         onOptimistic={() => {}}
         onSettled={() => {}}
-        prefillTopic={{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }}
+        prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }}
       />,
     )
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
@@ -170,7 +170,7 @@ describe('StreamComposer prefill (#217)', () => {
         setMessage={() => {}}
         onOptimistic={() => {}}
         onSettled={() => {}}
-        prefillTopic={{ uri: 'at://sys/app.vibe.topic/family-news-sub', name: 'news' }}
+        prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family-news-sub', name: 'news' }}
       />,
     )
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
@@ -181,21 +181,21 @@ describe('StreamComposer prefill (#217)', () => {
     fireEvent.change(screen.getByPlaceholderText(/content/), { target: { value: 'body' } })
     fireEvent.click(screen.getByRole('button', { name: 'post' }))
     await waitFor(() =>
-      expect(lastPost).toMatchObject({ topicUri: 'at://sys/app.vibe.topic/family-news-sub', subject: 'sub post' }),
+      expect(lastPost).toMatchObject({ topicUri: 'at://sys/eu.topicsapp.topic/family-news-sub', subject: 'sub post' }),
     )
   })
 
   // webui#98 R3 M4: an open topic outside the loaded list (older topic,
   // subtopic beyond the first 100) must still beat the last-used topic.
   it('an open topic outside the list beats last-used (M4)', async () => {
-    localStorageMem.set('vibe.lastTopic', 'at://sys/app.vibe.topic/news')
+    localStorageMem.set('vibe.lastTopic', 'at://sys/eu.topicsapp.topic/news')
     render(
       <StreamComposer
         onPosted={async () => {}}
         setMessage={() => {}}
         onOptimistic={() => {}}
         onSettled={() => {}}
-        prefillTopic={{ uri: 'at://sys/app.vibe.topic/family/sub', name: 'family/sub' }}
+        prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family/sub', name: 'family/sub' }}
       />,
     )
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
@@ -212,7 +212,7 @@ describe('StreamComposer prefill (#217)', () => {
       onSettled: () => {},
     }
     const view = render(
-      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }} />,
+      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }} />,
     )
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
     const field = (await screen.findByPlaceholderText('topic (type to search…)')) as HTMLInputElement
@@ -222,7 +222,7 @@ describe('StreamComposer prefill (#217)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /news/ }))
     expect(field.value).toBe('news')
     view.rerender(
-      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/app.vibe.topic/family', name: 'family' }} />,
+      <StreamComposer {...props} prefillTopic={{ uri: 'at://sys/eu.topicsapp.topic/family', name: 'family' }} />,
     )
     await waitFor(() => expect(field.value).toBe('news'))
   })
@@ -244,7 +244,7 @@ describe('StreamComposer url field (#216)', () => {
     fireEvent.change(urlField, { target: { value: 'https://example.com/x' } })
     fireEvent.change(screen.getByPlaceholderText(/content/), { target: { value: 'body' } })
     fireEvent.click(screen.getByRole('button', { name: 'post' }))
-    await waitFor(() => expect(lastPost).toMatchObject({ url: 'https://example.com/x', subject: 'a link post', topicUri: 'at://sys/app.vibe.topic/news' }))
+    await waitFor(() => expect(lastPost).toMatchObject({ url: 'https://example.com/x', subject: 'a link post', topicUri: 'at://sys/eu.topicsapp.topic/news' }))
     // The form collapsed; reopening shows an empty url field.
     fireEvent.focus(await screen.findByPlaceholderText('write a post…'))
     const urlAgain = (await screen.findByPlaceholderText(/link url/)) as HTMLInputElement
@@ -317,7 +317,7 @@ describe('StreamComposer media picker (#228)', () => {
     await waitFor(() =>
       expect(lastPost).toMatchObject({
         subject: 'media post',
-        topicUri: 'at://sys/app.vibe.topic/news',
+        topicUri: 'at://sys/eu.topicsapp.topic/news',
         media: [{ uri: 'https://cdn.example.com/pic.jpg', mimeType: 'image/jpeg', width: 800, height: 600 }],
       }),
     )

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 // the section stays hidden); they warn/restrict/block a member by handle and
 // lift restrict/block.
 const ME = 'did:plc:me'
-const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: ME }
+const topic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'club', creator: ME }
 let actions: unknown[] = []
 let getStatus = 200
 let putError: (() => never) | null = null
@@ -54,7 +54,7 @@ const { ModerationSection, resetPendingModeration } = await import('./Moderation
 beforeEach(() => {
   actions = [
     {
-      uri: 'at://did:plc:me/app.vibe.moderation/r1',
+      uri: 'at://did:plc:me/eu.topicsapp.moderation/r1',
       did: 'did:plc:bob',
       action: 'MODERATION_ACTION_RESTRICT',
       reason: 'read-only for now',
@@ -62,7 +62,7 @@ beforeEach(() => {
       moderatorDid: ME,
     },
     {
-      uri: 'at://did:plc:me/app.vibe.moderation/w1',
+      uri: 'at://did:plc:me/eu.topicsapp.moderation/w1',
       did: 'did:plc:bob',
       action: 'MODERATION_ACTION_WARN',
       reason: 'watch your tone',
@@ -161,7 +161,7 @@ describe('ModerationSection', () => {
     // The index caught up: the real row (same did+action) is served.
     actions = [
       {
-        uri: 'at://did:plc:me/app.vibe.moderation/real-block',
+        uri: 'at://did:plc:me/eu.topicsapp.moderation/real-block',
         did: 'did:plc:bob',
         action: 'MODERATION_ACTION_BLOCK',
         moderatorDid: ME,
@@ -202,7 +202,7 @@ describe('ModerationSection', () => {
     // did+reason): exactly one warn row shows.
     actions = [
       {
-        uri: 'at://did:plc:me/app.vibe.moderation/real-warn',
+        uri: 'at://did:plc:me/eu.topicsapp.moderation/real-warn',
         did: 'did:plc:bob',
         action: 'MODERATION_ACTION_WARN',
         reason: 'watch your tone',
@@ -249,7 +249,7 @@ describe('ModerationSection', () => {
     // so the mark must still hold.
     actions = [
       {
-        uri: 'at://did:plc:me/app.vibe.moderation/modact-aaa-bbb-block',
+        uri: 'at://did:plc:me/eu.topicsapp.moderation/modact-aaa-bbb-block',
         did: 'did:plc:bob',
         action: 'MODERATION_ACTION_BLOCK',
         moderatorDid: ME,
@@ -279,7 +279,7 @@ describe('ModerationSection', () => {
   })
 
   it('hides immediately on a topic switch until the new topic loads (webui#114 R1 n1)', async () => {
-    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    const topicB = { uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'b', creator: ME }
     const { container, rerender } = render(<ModerationSection topic={topic as never} />)
     await screen.findByText(/Bob — warn/)
     expect(container.querySelector('section.moderation')).not.toBeNull()
@@ -293,7 +293,7 @@ describe('ModerationSection', () => {
   })
 
   it('drops a stale show-more error from the previous topic (webui#114 R1 mi1)', async () => {
-    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    const topicB = { uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'b', creator: ME }
     listCursor = '1'
     hangNextList = true
     const view = render(<ModerationSection topic={topic as never} />)

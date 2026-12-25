@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 // vibe-topics #176: the moderators section in topic settings. Everyone
 // sees the list; the creator adds by handle and removes.
 const ME = 'did:plc:me'
-const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: ME }
+const topic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'club', creator: ME }
 let listed: string[] = []
 let putAnswer: () => unknown = () => ({})
 // gate holds the next moderators GET until released (a load in flight).

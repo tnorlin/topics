@@ -64,7 +64,7 @@ describe('member visibility wire mapping', () => {
 describe('topicFromWire', () => {
   // The exact JSON topics-service emits (protojson enum names).
   const wire = {
-    uri: 'at://x/app.vibe.topic/t',
+    uri: 'at://x/eu.topicsapp.topic/t',
     name: 't',
     level: 'LEVEL_HIDDEN',
     visibility: { mode: 'INCLUDE', roles: ['ROLE_RECRUITER'] },

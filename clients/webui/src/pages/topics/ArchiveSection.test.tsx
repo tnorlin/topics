@@ -16,9 +16,9 @@ const OTHER = 'did:plc:other'
 const DAY_MS = 24 * 60 * 60 * 1000
 const micros = (ms: number) => String(Math.round(ms * 1000))
 
-const liveTopic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: ME, subscriberCount: 1 } as unknown as Topic
+const liveTopic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'club', creator: ME, subscriberCount: 1 } as unknown as Topic
 const otherTopic = { ...liveTopic, creator: OTHER } as unknown as Topic
-const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'other', creator: ME, subscriberCount: 1 } as unknown as Topic
+const topicB = { uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'other', creator: ME, subscriberCount: 1 } as unknown as Topic
 
 // Per-uri fresh state for the mount fetch (the switch test needs A and B
 // side by side); `freshDefault` answers any uri without an entry.

@@ -355,7 +355,7 @@ describe('api() timeouts (#210)', () => {
   it('the listInbox long-poll gets 45 s, not the 30 s default', async () => {
     hangingFetch()
     let settled = ''
-    const p = api('/xrpc/app.vibe.dm.listInbox', { method: 'POST', body: '{}' }).then(
+    const p = api('/xrpc/eu.topicsapp.dm.listInbox', { method: 'POST', body: '{}' }).then(
       () => {
         settled = 'ok'
       },
@@ -373,7 +373,7 @@ describe('api() timeouts (#210)', () => {
   it('the backup xrpc doors get the 7 min transfer budget, not the default', async () => {
     hangingFetch()
     let settled = ''
-    const p = api('/xrpc/app.vibe.dm.getBackup', { method: 'POST', body: '{}' }).then(
+    const p = api('/xrpc/eu.topicsapp.dm.getBackup', { method: 'POST', body: '{}' }).then(
       () => {
         settled = 'ok'
       },

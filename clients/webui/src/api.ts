@@ -89,13 +89,19 @@ export const BACKUP_TIMEOUT_MS = 7 * 60_000
 // lock is granted; the lock wait itself is bounded by DEFAULT_TIMEOUT_MS.
 export const REFRESH_TIMEOUT_MS = 45_000
 
+// The DM xrpc door prefix, shared by dmApi.call() and the timeout table
+// below so the two can never drift (webui#119 R1 mi1): a typo in either
+// would 404 or mis-timeout every DM call at the #135 cutover with CI
+// green, because the existing tests mock the whole dmApi module.
+export const DM_XRPC_PREFIX = '/xrpc/eu.topicsapp.dm.'
+
 // The DM xrpc doors with a longer budget than the default, by bare path.
 const LONG_CALL_TIMEOUTS: Record<string, number> = {
-  '/xrpc/app.vibe.dm.listInbox': LONG_POLL_TIMEOUT_MS,
-  '/xrpc/app.vibe.dm.putBackup': BACKUP_TIMEOUT_MS,
-  '/xrpc/app.vibe.dm.putBackupDelta': BACKUP_TIMEOUT_MS,
-  '/xrpc/app.vibe.dm.getBackup': BACKUP_TIMEOUT_MS,
-  '/xrpc/app.vibe.dm.deleteBackup': BACKUP_TIMEOUT_MS,
+  [DM_XRPC_PREFIX + 'listInbox']: LONG_POLL_TIMEOUT_MS,
+  [DM_XRPC_PREFIX + 'putBackup']: BACKUP_TIMEOUT_MS,
+  [DM_XRPC_PREFIX + 'putBackupDelta']: BACKUP_TIMEOUT_MS,
+  [DM_XRPC_PREFIX + 'getBackup']: BACKUP_TIMEOUT_MS,
+  [DM_XRPC_PREFIX + 'deleteBackup']: BACKUP_TIMEOUT_MS,
 }
 
 export interface ApiOptions extends RequestInit {
@@ -104,7 +110,7 @@ export interface ApiOptions extends RequestInit {
   timeoutMs?: number
 }
 
-function timeoutFor(path: string, override?: number): number {
+export function timeoutFor(path: string, override?: number): number {
   if (override !== undefined) return override
   return LONG_CALL_TIMEOUTS[path.split('?')[0]] ?? DEFAULT_TIMEOUT_MS
 }

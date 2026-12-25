@@ -17,7 +17,7 @@ vi.mock('./api', async (orig) => {
         : path.startsWith('/api/v1/profiles')
         ? { profile: { did: 'did:plc:me', handle: 'me.topics.test', displayName: 'me', roles: [] } }
         : path.startsWith('/api/v1/subscriptions')
-          ? { subscriptions: [{ topic: { uri: 'at://did:plc:x/app.vibe.topic/golang', name: 'golang' } }] }
+          ? { subscriptions: [{ topic: { uri: 'at://did:plc:x/eu.topicsapp.topic/golang', name: 'golang' } }] }
           : {},
     ),
   }

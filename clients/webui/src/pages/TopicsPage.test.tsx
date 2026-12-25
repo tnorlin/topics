@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 // per path, the rest of the page runs as is.
 const ME = 'did:plc:me'
 const invited = {
-  uri: 'at://did:plc:owner/app.vibe.topic/t1',
+  uri: 'at://did:plc:owner/eu.topicsapp.topic/t1',
   name: 'club',
   level: 'LEVEL_INVITED',
   creator: 'did:plc:owner',

@@ -6,12 +6,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 // moderator (canModerate). A deleted reply stays [deleted] when the
 // thread's poll refetches it before the index has the tombstone.
 const msg = {
-  uri: 'at://did:plc:owner/app.vibe.post/parent', cid: 'cp', topicUri: 'at://did:plc:owner/app.vibe.topic/t',
+  uri: 'at://did:plc:owner/eu.topicsapp.post/parent', cid: 'cp', topicUri: 'at://did:plc:owner/eu.topicsapp.topic/t',
   topicName: 't', authorDid: 'did:plc:owner', authorName: 'Owner', subject: '', content: 'parent post',
   hashtags: [], replyCount: 2, createdAt: '1',
 }
-const theirs = { uri: 'at://did:plc:x/app.vibe.post/r0', cid: 'c0', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'their reply', hashtags: [], createdAt: '2' }
-const mine = { uri: 'at://did:plc:me/app.vibe.post/r1', cid: 'c1', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:me', authorName: 'Me', subject: '', content: 'my reply', hashtags: [], createdAt: '3' }
+const theirs = { uri: 'at://did:plc:x/eu.topicsapp.post/r0', cid: 'c0', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'their reply', hashtags: [], createdAt: '2' }
+const mine = { uri: 'at://did:plc:me/eu.topicsapp.post/r1', cid: 'c1', topicUri: msg.topicUri, topicName: 't', authorDid: 'did:plc:me', authorName: 'Me', subject: '', content: 'my reply', hashtags: [], createdAt: '3' }
 let replies: unknown[] = []
 const deletes: string[] = []
 const errors: string[] = []

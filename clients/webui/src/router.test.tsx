@@ -22,19 +22,19 @@ vi.mock('./api', async (orig) => {
         return { profile: { did: 'did:plc:me', handle: 'me.topics.test', displayName: 'me', roles: [] } }
       }
       if (path.startsWith('/api/v1/subscriptions')) {
-        return { subscriptions: [{ topic: { uri: 'at://did:plc:x/app.vibe.topic/golang', name: 'golang' } }] }
+        return { subscriptions: [{ topic: { uri: 'at://did:plc:x/eu.topicsapp.topic/golang', name: 'golang' } }] }
       }
       if (path.startsWith('/api/v1/topics/active')) return { topics: [] }
       if (path.startsWith('/api/v1/topics?limit=25&q=')) {
-        return { topics: [{ uri: 'at://did:plc:owner/app.vibe.topic/club', name: 'club', level: 'public', creator: 'did:plc:owner', subscriberCount: 3 }] }
+        return { topics: [{ uri: 'at://did:plc:owner/eu.topicsapp.topic/club', name: 'club', level: 'public', creator: 'did:plc:owner', subscriberCount: 3 }] }
       }
       if (path.startsWith('/api/v1/topics')) return { topics: [] }
       if (path.startsWith('/api/v1/messages/item')) {
         return {
           message: {
-            uri: 'at://did:plc:x/app.vibe.post/p1',
+            uri: 'at://did:plc:x/eu.topicsapp.post/p1',
             cid: 'cid',
-            topicUri: 'at://did:plc:x/app.vibe.topic/golang',
+            topicUri: 'at://did:plc:x/eu.topicsapp.topic/golang',
             topicName: 'golang',
             authorDid: 'did:plc:x',
             authorName: 'x',
@@ -116,14 +116,14 @@ describe('App routes (deep-link render)', () => {
   it('loads /p/:did/:coll/:rkey as the post page, with no %2F in the generated path (W13)', async () => {
     // The gateway un-escapes %2F and 307-redirects, so a post URL must
     // never contain it — an at:// URI in one segment always would.
-    const path = postPath('at://did:plc:x/app.vibe.post/p1', 'at://did:plc:x/app.vibe.post/parent')
+    const path = postPath('at://did:plc:x/eu.topicsapp.post/p1', 'at://did:plc:x/eu.topicsapp.post/parent')
     // The gateway only normalizes the path; ?parent= is a query value and
     // is not un-escaped (review W13).
     expect(path.split('?')[0]).not.toContain('%2F')
     expect(path).toContain('?parent=')
     const { container } = await renderAt(path)
     await waitFor(() => expect(container.querySelector('.post-page')).not.toBeNull())
-    expect(window.location.pathname).toBe('/p/did%3Aplc%3Ax/app.vibe.post/p1')
+    expect(window.location.pathname).toBe('/p/did%3Aplc%3Ax/eu.topicsapp.post/p1')
   })
 
   it('a malformed % sequence falls through to the stream instead of blanking the app (W14)', async () => {

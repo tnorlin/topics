@@ -70,7 +70,7 @@ function apiTime(minutesAgo: number): string {
 
 function post(rkey: string, extra: Record<string, unknown> = {}) {
   return {
-    uri: `at://did:plc:x/app.vibe.post/${rkey}`, cid: 'c', topicUri: 't', topicName: 'golang', authorDid: 'did:plc:x',
+    uri: `at://did:plc:x/eu.topicsapp.post/${rkey}`, cid: 'c', topicUri: 't', topicName: 'golang', authorDid: 'did:plc:x',
     authorName: 'Xena', subject: '', content: `post ${rkey}`, hashtags: [], createdAt: apiTime(0), ...extra,
   }
 }
@@ -146,7 +146,7 @@ describe('StreamPage', () => {
     expect(streamCalls.length).toBe(callsBeforeHide)
     // n5: an unhide re-reads the loaded pages and the post comes back.
     const { unhideMessage } = await import('../lib/hides')
-    await unhideMessage('at://did:plc:x/app.vibe.post/theirs')
+    await unhideMessage('at://did:plc:x/eu.topicsapp.post/theirs')
     await waitFor(() => expect(screen.getByText('post theirs')).toBeTruthy())
   })
 
@@ -175,7 +175,7 @@ describe('StreamPage', () => {
     // (page size 2, cursor = last URI of the previous page), so unhiding
     // moves the page boundaries.
     positional = [post('a'), post('b'), post('c'), post('d'), post('e')]
-    hiddenUris.add('at://did:plc:x/app.vibe.post/b') // b hidden before any load
+    hiddenUris.add('at://did:plc:x/eu.topicsapp.post/b') // b hidden before any load
     renderStream()
     await waitFor(() => expect(screen.getByText('post c')).toBeTruthy()) // page 1: a, c
     fireEvent.click(screen.getByRole('button', { name: 'show more posts' }))
@@ -183,7 +183,7 @@ describe('StreamPage', () => {
     // Unhide b. Replaying the OLD page-2 cursor (c) would skip c entirely;
     // the refetch must walk forward with each response's fresh cursor.
     const { unhideMessage } = await import('../lib/hides')
-    await unhideMessage('at://did:plc:x/app.vibe.post/b')
+    await unhideMessage('at://did:plc:x/eu.topicsapp.post/b')
     await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
     expect(screen.getByText('post a')).toBeTruthy()
     expect(screen.getByText('post c')).toBeTruthy() // not dropped at the boundary
@@ -196,16 +196,16 @@ describe('StreamPage', () => {
   it('R7 m3: the unhide refetch is capped at pageCount + 1 even if the last post is gone', async () => {
     // Positional mock, 8 posts, page size 2; b hidden before any load.
     positional = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => post(k))
-    hiddenUris.add('at://did:plc:x/app.vibe.post/b')
+    hiddenUris.add('at://did:plc:x/eu.topicsapp.post/b')
     renderStream()
     await waitFor(() => expect(screen.getByText('post c')).toBeTruthy()) // page 1: a, c
     fireEvent.click(screen.getByRole('button', { name: 'show more posts' }))
     await waitFor(() => expect(screen.getByText('post e')).toBeTruthy()) // page 2: d, e
     // The last loaded post (e) disappears server-side (deleted/moderated):
-    positional = positional.filter((m) => m.uri !== 'at://did:plc:x/app.vibe.post/e')
+    positional = positional.filter((m) => m.uri !== 'at://did:plc:x/eu.topicsapp.post/e')
     const callsBefore = streamCalls.length
     const { unhideMessage } = await import('../lib/hides')
-    await unhideMessage('at://did:plc:x/app.vibe.post/b')
+    await unhideMessage('at://did:plc:x/eu.topicsapp.post/b')
     await waitFor(() => expect(screen.getByText('post b')).toBeTruthy())
     // 2 pages were loaded, so the refetch may fetch at most 3 (pageCount + 1) —
     // an uncapped loop would page through all remaining posts (4 requests).
@@ -260,7 +260,7 @@ describe('the new-posts banner', () => {
 // the link carries the URI, a bare ?topic=name is resolved through the
 // subscriptions, and an unknown topic falls back to client-side filtering.
 describe('the topic filter (#193)', () => {
-  const golangUri = 'at://did:plc:x/app.vibe.topic/golang'
+  const golangUri = 'at://did:plc:x/eu.topicsapp.topic/golang'
   const golangUriParam = encodeURIComponent(golangUri)
 
   it('sends topic_uri from the link uri param, and showMore keeps it', async () => {

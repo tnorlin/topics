@@ -6,12 +6,12 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 // flight, then merge the fresh page by URI — never shrink the list back to
 // page 1 — and a reaction on a post below page 1 is patched in place via
 // the item endpoint. Only switching topics clears the panel up front.
-const topicA = { uri: 'at://did:plc:owner/app.vibe.topic/a', cid: 'ca', name: 'a', description: '', creator: 'did:plc:owner', createdAt: '1', subscriberCount: 0 }
-const topicB = { uri: 'at://did:plc:owner/app.vibe.topic/b', cid: 'cb', name: 'b', description: '', creator: 'did:plc:owner', createdAt: '1', subscriberCount: 0 }
-const postA = { uri: 'at://did:plc:x/app.vibe.post/1', cid: 'c1', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'a post', hashtags: [], myReaction: '', createdAt: '1' }
-const postB = { uri: 'at://did:plc:x/app.vibe.post/2', cid: 'c2', topicUri: topicB.uri, topicName: 'b', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'b post', hashtags: [], myReaction: '', createdAt: '2' }
-const paged = { uri: 'at://did:plc:y/app.vibe.post/3', cid: 'c3', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:y', authorName: 'Yuri', subject: '', content: 'paged post', hashtags: [], myReaction: '', createdAt: '0' }
-const postNew = { uri: 'at://did:plc:z/app.vibe.post/4', cid: 'c4', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'fresh post', hashtags: [], myReaction: '', createdAt: '3' }
+const topicA = { uri: 'at://did:plc:owner/eu.topicsapp.topic/a', cid: 'ca', name: 'a', description: '', creator: 'did:plc:owner', createdAt: '1', subscriberCount: 0 }
+const topicB = { uri: 'at://did:plc:owner/eu.topicsapp.topic/b', cid: 'cb', name: 'b', description: '', creator: 'did:plc:owner', createdAt: '1', subscriberCount: 0 }
+const postA = { uri: 'at://did:plc:x/eu.topicsapp.post/1', cid: 'c1', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'a post', hashtags: [], myReaction: '', createdAt: '1' }
+const postB = { uri: 'at://did:plc:x/eu.topicsapp.post/2', cid: 'c2', topicUri: topicB.uri, topicName: 'b', authorDid: 'did:plc:x', authorName: 'Xena', subject: '', content: 'b post', hashtags: [], myReaction: '', createdAt: '2' }
+const paged = { uri: 'at://did:plc:y/eu.topicsapp.post/3', cid: 'c3', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:y', authorName: 'Yuri', subject: '', content: 'paged post', hashtags: [], myReaction: '', createdAt: '0' }
+const postNew = { uri: 'at://did:plc:z/eu.topicsapp.post/4', cid: 'c4', topicUri: topicA.uri, topicName: 'a', authorDid: 'did:plc:z', authorName: 'Zed', subject: '', content: 'fresh post', hashtags: [], myReaction: '', createdAt: '3' }
 
 type Page = { messages: unknown[]; authorAvatars?: Record<string, string>; cursor?: string }
 // Cursor-aware mock like the server: no-cursor fetches consume a per-topic

@@ -21,8 +21,8 @@ const base = {
   subscriberCount: 1,
 } as const
 
-const archived = { ...base, uri: 'at://did:plc:me/app.vibe.topic/a', name: 'alpha', archived: true, archivedAt: '1766430000000000' } as unknown as Topic
-const live = { ...base, uri: 'at://did:plc:me/app.vibe.topic/b', name: 'beta', archived: false, archivedAt: '0' } as unknown as Topic
+const archived = { ...base, uri: 'at://did:plc:me/eu.topicsapp.topic/a', name: 'alpha', archived: true, archivedAt: '1766430000000000' } as unknown as Topic
+const live = { ...base, uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'beta', archived: false, archivedAt: '0' } as unknown as Topic
 
 function list(results: Topic[]) {
   return (

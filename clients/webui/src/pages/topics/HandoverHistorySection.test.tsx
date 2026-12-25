@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 // the current pending offer, newest first; anyone else (former owners
 // included) gets a 403 and the section stays hidden.
 const ME = 'did:plc:me'
-const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: ME }
+const topic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'club', creator: ME }
 
 interface Page {
   handovers: unknown[]
@@ -52,7 +52,7 @@ const { HandoverHistorySection } = await import('./HandoverHistorySection')
 // Newest first: the pending offer (Jan 3) ahead of the accepted handover
 // (Jan 2). createdAt/acceptedAt are protojson int64 strings (unix micros).
 const pending = {
-  uri: 'at://did:plc:me/app.vibe.handover/handover-p1',
+  uri: 'at://did:plc:me/eu.topicsapp.handover/handover-p1',
   fromOwner: ME,
   newOwner: 'did:plc:bob',
   state: 'HANDOVER_STATE_PENDING',
@@ -60,7 +60,7 @@ const pending = {
   acceptedAt: '0',
 }
 const accepted = {
-  uri: 'at://did:plc:alice/app.vibe.handover/handover-a1',
+  uri: 'at://did:plc:alice/eu.topicsapp.handover/handover-a1',
   fromOwner: 'did:plc:alice',
   newOwner: ME,
   state: 'HANDOVER_STATE_ACCEPTED',
@@ -121,7 +121,7 @@ describe('HandoverHistorySection', () => {
   })
 
   it('hides immediately on a topic switch until the new topic loads (R1 n1)', async () => {
-    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    const topicB = { uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'b', creator: ME }
     const { container, rerender } = render(<HandoverHistorySection topic={topic as never} />)
     await screen.findAllByRole('listitem')
     expect(container.querySelector('section.handovers')).not.toBeNull()
@@ -135,7 +135,7 @@ describe('HandoverHistorySection', () => {
   })
 
   it('drops a stale show-more error from the previous topic (R1 mi1)', async () => {
-    const topicB = { uri: 'at://did:plc:me/app.vibe.topic/b', name: 'b', creator: ME }
+    const topicB = { uri: 'at://did:plc:me/eu.topicsapp.topic/b', name: 'b', creator: ME }
     pages = [
       { handovers: [pending], cursor: '1' },
       { handovers: [accepted], cursor: '' },

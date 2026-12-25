@@ -17,7 +17,7 @@ const ME = 'did:plc:me'
 const MOD = 'did:plc:mod'
 const PENDING = 'HANDOVER_STATE_PENDING'
 const ACCEPTED = 'HANDOVER_STATE_ACCEPTED'
-const topic = { uri: 'at://did:plc:me/app.vibe.topic/t', name: 'club', creator: ME } as unknown as Topic
+const topic = { uri: 'at://did:plc:me/eu.topicsapp.topic/t', name: 'club', creator: ME } as unknown as Topic
 
 // Per-topic fixtures: the SettingsDialog switch tests (webui#113 R1 m1)
 // need two topics with different moderators side by side.
@@ -109,7 +109,7 @@ describe('OwnershipSection', () => {
   })
 
   it('creator: cancels a pending offer via DELETE handover', async () => {
-    handoverByTopic[topic.uri] = { uri: 'at://did:plc:me/app.vibe.handover/h1', topicUri: topic.uri, newOwner: MOD, state: PENDING, createdAt: '1', acceptedAt: '' }
+    handoverByTopic[topic.uri] = { uri: 'at://did:plc:me/eu.topicsapp.handover/h1', topicUri: topic.uri, newOwner: MOD, state: PENDING, createdAt: '1', acceptedAt: '' }
     render(<OwnershipSection topic={topic} />)
     const btn = await screen.findByRole('button', { name: 'cancel offer' })
     fireEvent.click(btn)
@@ -120,7 +120,7 @@ describe('OwnershipSection', () => {
   })
 
   it('target sees the accept banner, POSTs accept and refreshes ownership', async () => {
-    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/app.vibe.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
+    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/eu.topicsapp.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
     const otherTopic = { ...topic, creator: 'did:plc:owner' }
     const onOwnershipChanged = vi.fn()
     render(<OwnershipSection topic={otherTopic} onOwnershipChanged={onOwnershipChanged} />)
@@ -142,7 +142,7 @@ describe('OwnershipSection', () => {
     // effects: mount→cleanup→mount. The alive guard must survive that
     // cycle, or the accept poll returns early and onOwnershipChanged
     // never fires.
-    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/app.vibe.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
+    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/eu.topicsapp.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
     const otherTopic = { ...topic, creator: 'did:plc:owner' }
     const onOwnershipChanged = vi.fn()
     render(<StrictMode><OwnershipSection topic={otherTopic} onOwnershipChanged={onOwnershipChanged} /></StrictMode>)
@@ -156,7 +156,7 @@ describe('OwnershipSection', () => {
   })
 
   it('declines via DELETE handover and says so (webui#113 R1 n1)', async () => {
-    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/app.vibe.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
+    handoverByTopic[topic.uri] = { uri: 'at://did:plc:owner/eu.topicsapp.handover/h1', topicUri: topic.uri, newOwner: ME, state: PENDING, createdAt: '1', acceptedAt: '' }
     const otherTopic = { ...topic, creator: 'did:plc:owner' }
     render(<OwnershipSection topic={otherTopic} />)
     const btn = await screen.findByRole('button', { name: 'decline' })
@@ -194,7 +194,7 @@ describe('OwnershipSection', () => {
 
   it('a stale accepted record does not hide a just-sent offer (webui#113 R1 mi1)', async () => {
     // The index still serves the previous accepted handover after the PUT.
-    handoverByTopic[topic.uri] = { uri: 'at://did:plc:me/app.vibe.handover/h0', topicUri: topic.uri, newOwner: 'did:plc:someone', state: ACCEPTED, createdAt: '1', acceptedAt: '2' }
+    handoverByTopic[topic.uri] = { uri: 'at://did:plc:me/eu.topicsapp.handover/h0', topicUri: topic.uri, newOwner: 'did:plc:someone', state: ACCEPTED, createdAt: '1', acceptedAt: '2' }
     render(<OwnershipSection topic={topic} />)
     const btn = await screen.findByRole('button', { name: 'hand over ownership' })
     fireEvent.click(btn)
@@ -208,8 +208,8 @@ describe('OwnershipSection', () => {
 })
 
 describe('OwnershipSection across a topic switch in the settings popup (webui#113 R1 m1)', () => {
-  const topicX = { uri: 'at://did:plc:me/app.vibe.topic/x', name: 'x', creator: ME } as unknown as Topic
-  const topicY = { uri: 'at://did:plc:me/app.vibe.topic/y', name: 'y', creator: ME } as unknown as Topic
+  const topicX = { uri: 'at://did:plc:me/eu.topicsapp.topic/x', name: 'x', creator: ME } as unknown as Topic
+  const topicY = { uri: 'at://did:plc:me/eu.topicsapp.topic/y', name: 'y', creator: ME } as unknown as Topic
   const MOD_X = 'did:plc:modx'
   const MOD_Y = 'did:plc:mody'
 
@@ -238,7 +238,7 @@ describe('OwnershipSection across a topic switch in the settings popup (webui#11
   })
 
   it('renders nothing for a stranger topic after an owned one (P2)', async () => {
-    const stranger = { uri: 'at://did:plc:other/app.vibe.topic/z', name: 'z', creator: 'did:plc:other' } as unknown as Topic
+    const stranger = { uri: 'at://did:plc:other/eu.topicsapp.topic/z', name: 'z', creator: 'did:plc:other' } as unknown as Topic
     const { container, rerender } = render(settingsEl(topicX))
     await waitFor(() => {
       expect(container.querySelector('section.ownership')).not.toBeNull()
