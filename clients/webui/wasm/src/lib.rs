@@ -40,9 +40,9 @@ mod proof;
 pub use padding::{max_plaintext_bytes, pad, padded_len, unpad};
 pub use proof::{proof_bytes, proof_message};
 
-/// The namespace of sender UUIDs: UUIDv5(URL, "https://vibe.topics/dm/sender"),
+/// The namespace of sender UUIDs: UUIDv5(URL, "https://topicsapp.eu/dm/sender"),
 /// as topics-pds `dm.SenderUUID` derives them.
-const SENDER_UUID_NAMESPACE: uuid::Uuid = uuid::uuid!("c87771fe-bea5-519a-8df7-ebea32fb68c9");
+const SENDER_UUID_NAMESPACE: uuid::Uuid = uuid::uuid!("f79ed2ad-31b3-55a5-8623-d944f980f184");
 
 /// The safety number's version and iteration count: libsignal's (and
 /// Signal's) current ones.

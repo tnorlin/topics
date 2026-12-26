@@ -289,7 +289,7 @@ describe('dm bridge: what the PDS checks', () => {
   })
 
   it('names a DID by topics-pds SenderUUID', () => {
-    expect(senderUuid('did:plc:ewvi7nxzyoun6zhxrhs64oiz')).toBe('3b5609f5-27cb-532e-8a4a-818fd0f5977e')
+    expect(senderUuid('did:plc:ewvi7nxzyoun6zhxrhs64oiz')).toBe('94bf48b4-1f40-5859-9ace-852e76dd58da')
   })
 
   it('needs a device id before it can start a session', () => {

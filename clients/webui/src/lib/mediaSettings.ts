@@ -3,8 +3,8 @@
 // so a media host can see the reader's IP and fetch timing. The default is
 // therefore click-to-load; auto-load is an explicit per-viewer opt-in.
 
-const AUTOLOAD_KEY = 'vibe.mediaAutoload'
-const TRUSTED_KEY = 'vibe.mediaTrustedHosts'
+const AUTOLOAD_KEY = 'topics.mediaAutoload'
+const TRUSTED_KEY = 'topics.mediaTrustedHosts'
 
 export type MediaAutoload = 'never' | 'trusted' | 'always'
 

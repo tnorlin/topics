@@ -188,7 +188,7 @@ describe('StreamComposer prefill (#217)', () => {
   // webui#98 R3 M4: an open topic outside the loaded list (older topic,
   // subtopic beyond the first 100) must still beat the last-used topic.
   it('an open topic outside the list beats last-used (M4)', async () => {
-    localStorageMem.set('vibe.lastTopic', 'at://sys/eu.topicsapp.topic/news')
+    localStorageMem.set('topics.lastTopic', 'at://sys/eu.topicsapp.topic/news')
     render(
       <StreamComposer
         onPosted={async () => {}}

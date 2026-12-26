@@ -163,7 +163,7 @@ describe('passkeys (vibe-topics #147)', () => {
     // Safari/iOS would refuse credentials.create — #91 R1 m2.
     expect(api.mock.calls.some(([p]) => p === '/api/auth/passkey/register-options')).toBe(false)
     expect(createMock).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem('vibe.wantPasskey')).toBe('1')
+    expect(sessionStorage.getItem('topics.wantPasskey')).toBe('1')
     // Step 2 (profile setup) offers a button; a fresh click provides the
     // activation.
     fireEvent.click(await findByRole('button', { name: 'create a passkey on this device' }))
@@ -174,7 +174,7 @@ describe('passkeys (vibe-topics #147)', () => {
       expect(JSON.parse(String(reg![1]?.body)).name).toBe('this device')
       expect(createMock).toHaveBeenCalledTimes(1)
     })
-    expect(sessionStorage.getItem('vibe.wantPasskey')).toBeNull()
+    expect(sessionStorage.getItem('topics.wantPasskey')).toBeNull()
   })
 
   it('lists, renames, removes and adds passkeys in settings', async () => {

@@ -175,8 +175,8 @@ function AppShell() {
         navigate(`/?${d.kind}=${encodeURIComponent(d.value)}`)
       }
     }
-    window.addEventListener('vibe-filter', onFilter)
-    return () => window.removeEventListener('vibe-filter', onFilter)
+    window.addEventListener('topics-filter', onFilter)
+    return () => window.removeEventListener('topics-filter', onFilter)
   }, [navigate])
 
   // The window is the one scroll container (vibe-topics #74), so a new

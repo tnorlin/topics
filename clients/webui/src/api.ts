@@ -1,17 +1,17 @@
 import type { ListRegistrationsResponse, ReviewRegistrationResponse } from './types'
 import { clearPickerToken } from './lib/mediaPicker'
 
-const TOKEN_KEY = 'vibe.token'
+const TOKEN_KEY = 'topics.token'
 
 // Cross-tab auth channel (#128): when one tab refreshes, the new access
 // token is broadcast so the other tabs update their sessionStorage instead
 // of each rotating the shared refresh cookie (which would trip the
 // server's reuse detection).
-const AUTH_CHANNEL = 'vibe:auth'
+const AUTH_CHANNEL = 'topics:auth'
 // Lock serializing refresh across tabs (navigator.locks). The refresh
 // cookie is shared per origin: two tabs refreshing at once would present
 // the same already-rotated token.
-const REFRESH_LOCK = 'vibe:refresh'
+const REFRESH_LOCK = 'topics:refresh'
 
 export interface Session {
   did: string
@@ -25,14 +25,14 @@ export function getToken(): string | null {
 
 export function setSession(s: Session): void {
   sessionStorage.setItem(TOKEN_KEY, s.token)
-  sessionStorage.setItem('vibe.did', s.did)
-  sessionStorage.setItem('vibe.handle', s.handle)
+  sessionStorage.setItem('topics.did', s.did)
+  sessionStorage.setItem('topics.handle', s.handle)
 }
 
 export function clearSession(): void {
   sessionStorage.removeItem(TOKEN_KEY)
-  sessionStorage.removeItem('vibe.did')
-  sessionStorage.removeItem('vibe.handle')
+  sessionStorage.removeItem('topics.did')
+  sessionStorage.removeItem('topics.handle')
   // The compose picker's storage token belongs to the account too — it must
   // not survive sign-out into the next account on this tab/device
   // (webui#107 R1 m3).
@@ -40,11 +40,11 @@ export function clearSession(): void {
 }
 
 export function currentHandle(): string | null {
-  return sessionStorage.getItem('vibe.handle')
+  return sessionStorage.getItem('topics.handle')
 }
 
 export function currentDID(): string | null {
-  return sessionStorage.getItem('vibe.did')
+  return sessionStorage.getItem('topics.did')
 }
 
 export class APIError extends Error {
@@ -162,8 +162,8 @@ if (authChannel) {
       const cur = currentDID()
       if (typeof d.did === 'string' && d.did && cur && d.did !== cur) return
       sessionStorage.setItem(TOKEN_KEY, d.token)
-      if (typeof d.did === 'string' && d.did) sessionStorage.setItem('vibe.did', d.did)
-      if (typeof d.handle === 'string' && d.handle) sessionStorage.setItem('vibe.handle', d.handle)
+      if (typeof d.did === 'string' && d.did) sessionStorage.setItem('topics.did', d.did)
+      if (typeof d.handle === 'string' && d.handle) sessionStorage.setItem('topics.handle', d.handle)
       notifyAuthChange()
     } else if (d.type === 'clear') {
       // W11: a logout clear carries the logging-out account's DID; a tab
@@ -467,7 +467,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
 // clearing first loses nothing.
 export async function logout(): Promise<void> {
   // W10: capture the bearer before clearing — the door can also revoke by
-  // the bearer's sid, which covers sessions without a vibe_refresh cookie
+  // the bearer's sid, which covers sessions without a topics_refresh cookie
   // (pre-#120 login, expired cookie).
   const token = getToken()
   // W11: the clear broadcast carries this account's DID so tabs holding a

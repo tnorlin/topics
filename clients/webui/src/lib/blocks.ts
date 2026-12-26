@@ -9,7 +9,7 @@ import { announceConnectionsChanged, type Person } from './connections'
 
 // BLOCKS_CHANGED is the window event fired after a block or unblock, so
 // open lists re-read; connection lists hear CONNECTIONS_CHANGED too.
-export const BLOCKS_CHANGED = 'vibe-blocks-changed'
+export const BLOCKS_CHANGED = 'topics-blocks-changed'
 
 function announceBlocksChanged(): void {
   window.dispatchEvent(new Event(BLOCKS_CHANGED))

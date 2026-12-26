@@ -270,7 +270,7 @@ describe('register (#145)', () => {
       ),
     )
     // No token stored: a pending account is not signed in.
-    expect(sessionStorage.getItem('vibe.token')).toBeNull()
+    expect(sessionStorage.getItem('topics.token')).toBeNull()
   })
 
   it('an open-mode registration stores the session as before', async () => {
@@ -280,6 +280,6 @@ describe('register (#145)', () => {
     })
     render(<AuthProvider><RegisterProbe /></AuthProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'do-register' }))
-    await waitFor(() => expect(sessionStorage.getItem('vibe.token')).toBe('tok-9'))
+    await waitFor(() => expect(sessionStorage.getItem('topics.token')).toBe('tok-9'))
   })
 })

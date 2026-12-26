@@ -27,7 +27,7 @@ vi.stubGlobal('BroadcastChannel', MockBC)
 const { api, currentDID, getToken, logout, setSession } = await import('./api')
 
 // The module's channel, created at import time (after the stub).
-const moduleChannel = MockBC.instances.find((i) => i.name === 'vibe:auth')
+const moduleChannel = MockBC.instances.find((i) => i.name === 'topics:auth')
 if (!moduleChannel) throw new Error('module channel not created at import')
 
 function jsonRes(status: number, body: unknown, headers?: Record<string, string>): Response {
@@ -41,7 +41,7 @@ function jsonRes(status: number, body: unknown, headers?: Record<string, string>
 // route — topic-service's 401 is a plain token failure, #147 R3 B1).
 
 function channel(): MockBC {
-  const c = MockBC.instances.find((i) => i.name === 'vibe:auth')
+  const c = MockBC.instances.find((i) => i.name === 'topics:auth')
   if (!c) throw new Error('module channel not created')
   return c
 }
@@ -81,7 +81,7 @@ describe('cross-tab channel guards (#128 W7a/W7b/W11)', () => {
   })
 
   it('W7b: a session broadcast for a foreign DID is ignored; same-DID is adopted', () => {
-    const other = new MockBC('vibe:auth') // "second tab"
+    const other = new MockBC('topics:auth') // "second tab"
     other.postMessage({ type: 'session', token: 'tok-bob', did: 'did:plc:bob', handle: 'bob' })
     expect(currentDID()).toBe('did:plc:alice')
     expect(getToken()).toBe('tok-1')
@@ -91,7 +91,7 @@ describe('cross-tab channel guards (#128 W7a/W7b/W11)', () => {
   })
 
   it('W11: a clear for a foreign DID is ignored; same-DID clears; logout broadcasts its DID', async () => {
-    const other = new MockBC('vibe:auth')
+    const other = new MockBC('topics:auth')
     other.postMessage({ type: 'clear', did: 'did:plc:bob' })
     expect(getToken()).toBe('tok-1') // bob's logout must not clear alice's tab
 

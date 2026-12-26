@@ -11,7 +11,7 @@ import { api } from '../api'
 // unhide. Hides are dropped locally by the hiding component (onHidden);
 // only an UNHIDE needs the open lists to re-read (refetching on a hide
 // would reset the stream to page 1, webui#111 R2 m2).
-export const HIDES_CHANGED = 'vibe-hides-changed'
+export const HIDES_CHANGED = 'topics-hides-changed'
 
 export interface HidesChangedDetail {
   uri: string
@@ -20,7 +20,7 @@ export interface HidesChangedDetail {
 
 // HIDE_ANNOUNCE fires right after a successful hide, with the hidden
 // post's URI as detail — the undo toast listens for it.
-export const HIDE_ANNOUNCE = 'vibe-post-hidden'
+export const HIDE_ANNOUNCE = 'topics-post-hidden'
 
 function announceHidesChanged(uri: string, hidden: boolean): void {
   window.dispatchEvent(new CustomEvent<HidesChangedDetail>(HIDES_CHANGED, { detail: { uri, hidden } }))

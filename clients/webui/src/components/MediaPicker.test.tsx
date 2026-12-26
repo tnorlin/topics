@@ -228,7 +228,7 @@ describe('MediaPicker storage-token tab', () => {
     await screen.findByText('https://bucket.example.com/clip.mp4')
     expect(calls[0].init?.headers).toEqual({ Authorization: 'Bearer sekrit' })
     expect(calls[0].url).not.toContain('sekrit')
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBe('sekrit')
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBe('sekrit')
     fireEvent.click(screen.getByRole('button', { name: 'add' }))
     await waitFor(() => {
       const media = JSON.parse(screen.getByTestId('media-json').textContent || '[]') as MediaRef[]
@@ -236,7 +236,7 @@ describe('MediaPicker storage-token tab', () => {
     })
     // forget token clears every store
     fireEvent.click(screen.getByRole('button', { name: 'forget token' }))
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
     expect(getTokenViaDom()).toBe('')
   })
 
@@ -249,14 +249,14 @@ describe('MediaPicker storage-token tab', () => {
     fireEvent.change(screen.getByPlaceholderText(/read-only token/), { target: { value: 'sekrit' } })
     fireEvent.change(screen.getByDisplayValue('this page only'), { target: { value: 'device' } })
     fireEvent.click(screen.getByRole('button', { name: 'list media' }))
-    await waitFor(() => expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBe('sekrit'))
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
+    await waitFor(() => expect(localStorage.getItem('topics.mediaPickerToken.device')).toBe('sekrit'))
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
   })
 })
 
 function getTokenViaDom(): string {
   // read through the lib to assert the effective token
-  return (sessionStorage.getItem('vibe.mediaPickerToken') ?? '') + (localStorage.getItem('vibe.mediaPickerToken.device') ?? '')
+  return (sessionStorage.getItem('topics.mediaPickerToken') ?? '') + (localStorage.getItem('topics.mediaPickerToken.device') ?? '')
 }
 
 describe('MediaPicker oembed tab', () => {

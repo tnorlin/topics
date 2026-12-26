@@ -278,24 +278,24 @@ describe('picker token storage (never leaves the browser)', () => {
     expect(getPickerToken()).toBe('')
     storePickerToken('tok1', 'memory')
     expect(getPickerToken()).toBe('tok1')
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
-    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBeNull()
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
+    expect(localStorage.getItem('topics.mediaPickerToken.device')).toBeNull()
 
     storePickerToken('tok2', 'session')
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBe('tok2')
-    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBeNull()
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBe('tok2')
+    expect(localStorage.getItem('topics.mediaPickerToken.device')).toBeNull()
 
     storePickerToken('tok3', 'device')
-    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBe('tok3')
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
+    expect(localStorage.getItem('topics.mediaPickerToken.device')).toBe('tok3')
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
 
     // storing again in a weaker store clears the stronger one
     storePickerToken('tok4', 'session')
-    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBeNull()
+    expect(localStorage.getItem('topics.mediaPickerToken.device')).toBeNull()
 
     clearPickerToken()
     expect(getPickerToken()).toBe('')
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
   })
 })
 

@@ -11,7 +11,7 @@ export const USER_ROLE = 'ROLE_USER'
 
 // CONNECTIONS_CHANGED is the window event fired after any connection
 // write, so the sidebar and badge re-read without waiting for a poll.
-export const CONNECTIONS_CHANGED = 'vibe-connections-changed'
+export const CONNECTIONS_CHANGED = 'topics-connections-changed'
 
 export function announceConnectionsChanged(): void {
   window.dispatchEvent(new Event(CONNECTIONS_CHANGED))

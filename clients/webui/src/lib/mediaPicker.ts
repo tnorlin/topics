@@ -492,8 +492,8 @@ export async function fetchOEmbed(pageUrl: string): Promise<OEmbedResult> {
 // Read-only token storage. Default is memory (lost on reload); sessionStorage
 // keeps it for the tab; localStorage ("remember on this device") is only
 // written on explicit opt-in and is the user's own at-rest risk.
-const TOKEN_SESSION_KEY = 'vibe.mediaPickerToken'
-const TOKEN_DEVICE_KEY = 'vibe.mediaPickerToken.device'
+const TOKEN_SESSION_KEY = 'topics.mediaPickerToken'
+const TOKEN_DEVICE_KEY = 'topics.mediaPickerToken.device'
 let memoryToken = ''
 
 function safeGet(store: Storage | undefined, key: string): string {

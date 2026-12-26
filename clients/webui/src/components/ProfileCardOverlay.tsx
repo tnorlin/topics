@@ -5,7 +5,7 @@ import { rolesFromWire } from '../lib/topics'
 import { OPEN_PROFILE_EVENT } from './common'
 
 // ProfileCard: shows another user's public profile in a dialog. Opened via
-// a 'vibe-open-profile' CustomEvent so any component can trigger it without
+// a 'topics-open-profile' CustomEvent so any component can trigger it without
 // module-level mutable state. The full-page view lives at /u/:handle.
 export function ProfileCardOverlay() {
   const [viewProfile, setViewProfile] = useState<Profile | null>(null)

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 // vibe-topics #174: creating a topic subscribes its creator, a creator
 // who isn't subscribed is told so, and appointed moderators can delete.
 const ME = 'did:plc:me'
-const generic = { uri: 'at://vibe.system/eu.topicsapp.topic/generic', name: 'generic', isSystem: true, creator: 'did:plc:system' }
+const generic = { uri: 'at://topics.system/eu.topicsapp.topic/generic', name: 'generic', isSystem: true, creator: 'did:plc:system' }
 const created = { uri: `at://${ME}/eu.topicsapp.topic/new`, name: 'brand-new', creator: ME, parentUri: generic.uri, subscriberCount: 0 }
 let listed: Record<string, unknown>[] = []
 let createAnswer: Record<string, unknown> = {}

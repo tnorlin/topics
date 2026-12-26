@@ -46,7 +46,7 @@ export function MessageBody({ msg, avatar, onOpenProfile, onNotFound }: {
               onClick={(e) => {
                 e.preventDefault()
                 window.dispatchEvent(
-                  new CustomEvent('vibe-filter', {
+                  new CustomEvent('topics-filter', {
                     detail: { kind: 'hashtag', value: h },
                   }),
                 )

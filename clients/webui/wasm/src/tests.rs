@@ -28,7 +28,7 @@ fn proof_message_refuses_what_it_cant_encode() {
 // topics-pds TestSenderUUID: the PDS names the sender by this UUID.
 #[test]
 fn sender_uuid_is_topics_pds() {
-    assert_eq!(sender_uuid("did:plc:ewvi7nxzyoun6zhxrhs64oiz"), "3b5609f5-27cb-532e-8a4a-818fd0f5977e");
+    assert_eq!(sender_uuid("did:plc:ewvi7nxzyoun6zhxrhs64oiz"), "94bf48b4-1f40-5859-9ace-852e76dd58da");
 }
 
 // topics-api TestDMPaddedLen's table.

@@ -9,4 +9,4 @@ export const TRUST_ROOT = 'BYStPnKs4QWUVOymqqjrzOSDT6yT6vBZlna/wjbYQ4B5'
 // The DM bridge module's sha384 (design §6, R1 N4): the browser refuses a
 // module with any other hash. scripts/build-wasm.sh changes it; the test
 // in bridge.test.ts fails until this is updated to match.
-export const WASM_SRI = 'sha384-x5gA/DF7JRFz7VXLspBt+dfIHPIBG49xAFB7EQ7/XO+fGKHDsvkQ4D7Cb2Kx31mO'
+export const WASM_SRI = 'sha384-/gijRupaV1fV936efYeWgqXjripV/ctxTmKwbNcX7xa+dKCfnQEGTP9rDwCCHZ8n'

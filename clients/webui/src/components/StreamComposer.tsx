@@ -34,7 +34,7 @@ function resolvePrefill(
     pre = list.find((t) => t.name.toLowerCase() === want.name.toLowerCase())
   }
   if (pre) return pre
-  const last = localStorage.getItem('vibe.lastTopic')
+  const last = localStorage.getItem('topics.lastTopic')
   return (last && list.find((t) => t.uri === last)) || null
 }
 
@@ -204,7 +204,7 @@ export function StreamComposer({
           ...(media.length > 0 ? { media } : {}),
         }),
       })
-      localStorage.setItem('vibe.lastTopic', selected.uri)
+      localStorage.setItem('topics.lastTopic', selected.uri)
       setSubject('')
       setUrl('')
       setContent('')

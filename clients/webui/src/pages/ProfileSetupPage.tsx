@@ -20,22 +20,22 @@ export function ProfileSetupPage() {
   // Safari/iOS require transient user activation for
   // navigator.credentials.create, which is gone by the time the register
   // round trip returns (#91 R1 m2).
-  const [wantPasskey] = useState(() => sessionStorage.getItem('vibe.wantPasskey') === '1')
+  const [wantPasskey] = useState(() => sessionStorage.getItem('topics.wantPasskey') === '1')
   const passkeys = passkeysSupported()
   const [pkBusy, setPkBusy] = useState(false)
   // The flag is per signup: clear it when leaving this page (whether or
   // not the button was used), so a later signup in the same tab doesn't
   // show the button without the checkbox (#91 R2 n6).
-  useEffect(() => () => sessionStorage.removeItem('vibe.wantPasskey'), [])
+  useEffect(() => () => sessionStorage.removeItem('topics.wantPasskey'), [])
 
   async function handlePasskey() {
     setPkBusy(true)
     try {
       await passkeyRegister('this device')
-      sessionStorage.removeItem('vibe.wantPasskey')
+      sessionStorage.removeItem('topics.wantPasskey')
       setMessage('passkey added — you can sign in with it next time')
     } catch (e) {
-      sessionStorage.removeItem('vibe.wantPasskey')
+      sessionStorage.removeItem('topics.wantPasskey')
       if (e instanceof DOMException && e.name === 'NotAllowedError') {
         setMessage('passkey not added (cancelled) — you can add one later in settings')
       } else {
@@ -68,7 +68,7 @@ export function ProfileSetupPage() {
         return
       }
       setMessage(null)
-      sessionStorage.removeItem('vibe.wantPasskey')
+      sessionStorage.removeItem('topics.wantPasskey')
       // The save response is authoritative for the UI; re-fetching now
       // would race the firehose index and clobber the profile with the
       // not-yet-converged (empty) projection.

@@ -64,19 +64,19 @@ describe('MediaAttachment', () => {
   })
 
   it('auto-loads images from trusted hosts when the setting is trusted', () => {
-    localStorage.setItem('vibe.mediaAutoload', 'trusted')
-    localStorage.setItem('vibe.mediaTrustedHosts', JSON.stringify(['myzone.b-cdn.net']))
+    localStorage.setItem('topics.mediaAutoload', 'trusted')
+    localStorage.setItem('topics.mediaTrustedHosts', JSON.stringify(['myzone.b-cdn.net']))
     render(<MediaAttachment media={[img]} />)
     expect(document.querySelector('img')).not.toBeNull()
   })
 
   it('never auto-loads video, even for trusted hosts; always does', () => {
     const vid: MediaRef = { uri: 'https://myzone.b-cdn.net/clip.mp4', mimeType: 'video/mp4' }
-    localStorage.setItem('vibe.mediaAutoload', 'trusted')
-    localStorage.setItem('vibe.mediaTrustedHosts', JSON.stringify(['myzone.b-cdn.net']))
+    localStorage.setItem('topics.mediaAutoload', 'trusted')
+    localStorage.setItem('topics.mediaTrustedHosts', JSON.stringify(['myzone.b-cdn.net']))
     render(<MediaAttachment media={[vid]} />)
     expect(document.querySelector('video')).toBeNull()
-    localStorage.setItem('vibe.mediaAutoload', 'always')
+    localStorage.setItem('topics.mediaAutoload', 'always')
     cleanup()
     render(<MediaAttachment media={[vid]} />)
     const v = document.querySelector('video') as HTMLVideoElement

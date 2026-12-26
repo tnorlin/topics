@@ -341,7 +341,7 @@ export function MentionChips({
   )
 }
 
-export const OPEN_PROFILE_EVENT = 'vibe-open-profile'
+export const OPEN_PROFILE_EVENT = 'topics-open-profile'
 
 export function openProfileCard(did: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_PROFILE_EVENT, { detail: { did } }))

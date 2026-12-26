@@ -82,7 +82,7 @@ export function RegisterPage() {
       // Carry the choice to step 2, where a button runs the ceremony with
       // a fresh user activation (#91 R1 m2). Signup itself never blocks on
       // the passkey.
-      sessionStorage.setItem('vibe.wantPasskey', '1')
+      sessionStorage.setItem('topics.wantPasskey', '1')
     }
     if (result === 'pending') {
       // Approval mode (#145): no session was created; the message set by

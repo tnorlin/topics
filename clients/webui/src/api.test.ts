@@ -243,8 +243,8 @@ describe('logout (#128 W4)', () => {
     expect(getPickerToken()).toBe('sekrit')
     clearSession()
     expect(getPickerToken()).toBe('')
-    expect(localStorage.getItem('vibe.mediaPickerToken.device')).toBeNull()
-    expect(sessionStorage.getItem('vibe.mediaPickerToken')).toBeNull()
+    expect(localStorage.getItem('topics.mediaPickerToken.device')).toBeNull()
+    expect(sessionStorage.getItem('topics.mediaPickerToken')).toBeNull()
   })
 })
 
@@ -724,7 +724,7 @@ describe('api() timeouts R1 (webui#109 review)', () => {
     Object.defineProperty(navigator, 'locks', { value: stub, configurable: true })
     try {
       // another tab holds the cross-tab lock for the whole test
-      void stub.request('vibe:refresh', {}, () => new Promise(() => {}))
+      void stub.request('topics:refresh', {}, () => new Promise(() => {}))
       let refreshStarted = false
       mockFetch((path) => {
         if (path === '/api/auth/refresh') {
