@@ -72,6 +72,35 @@ function HandoverRow({ n, onOpenTopic }: { n: NotificationEvent; onOpenTopic?: (
   )
 }
 
+// ModerationNoticeRow renders a #42 slice-4 moderation_notice (api#165): a
+// report-driven moderation action (ResolveReport's WARN/DELETE_POST/
+// RESTRICT/BLOCK) against the recipient, delivered late by the service
+// (created_at is the delivery time) and category-only — reason carries the
+// report category, never the reporter's identity or note, so the reporter
+// cannot be inferred from timing or content. subjectUri is the topic URI
+// (no postUri: the subject is not a post); the row links to the topic
+// stream like the handover rows.
+function ModerationNoticeRow({ n, onOpenTopic }: { n: NotificationEvent; onOpenTopic?: (uri: string, name: string) => void }) {
+  const [name, setName] = useState<string | null>(topicNameCache.get(n.subjectUri) ?? null)
+  useEffect(() => {
+    if (name !== null) return
+    let dead = false
+    void topicNameOf(n.subjectUri).then((nm) => { if (!dead) setName(nm) })
+    return () => { dead = true }
+  }, [n.subjectUri, name])
+  const label = `took a moderation action in ${name ?? 'a topic'} — category: ${n.reason || 'unknown'}`
+  if (name === null || !onOpenTopic) return <span className="notif-text">{label}</span>
+  return (
+    <button
+      type="button"
+      className="notif-text notif-link"
+      onClick={() => onOpenTopic(n.subjectUri, name)}
+    >
+      {label}
+    </button>
+  )
+}
+
 // NotificationsMenu is the header's notifications affordance: a blue
 // dot while unreadCount > 0, and an anchored popup listing the latest
 // events (vibe-topics #40). Opening the popup marks everything seen
@@ -305,6 +334,10 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                 // Handover events name the topic and link to its stream;
                 // subjectUri is the topic URI, not a post (#87 slice 3).
                 <HandoverRow n={n} onOpenTopic={onOpenTopic} />
+              ) : n.kind === 'moderation_notice' ? (
+                // #42 slice 4: delayed, category-only notice of a
+                // report-driven moderation action; links to the topic.
+                <ModerationNoticeRow n={n} onOpenTopic={onOpenTopic} />
               ) : postUri ? (
                 // A button, not href="#": no bare-# new tab, and the post
                 // page takes focus when this popup unmounts (#43 R1 F7).

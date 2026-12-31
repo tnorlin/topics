@@ -171,6 +171,11 @@ export interface NotificationEvent {
   // roles toward the caller that are still pending. Absent on older
   // services — then fall back to GET /api/v1/connections/state per row.
   pendingRoles?: string[]
+  // On moderation_warn rows: the moderator's reason. On moderation_notice
+  // rows (#42 slice 4, api#165): the report's category — never the
+  // reporter's identity or note. Absent on older services and every
+  // other kind.
+  reason?: string
 }
 
 // PostLink addresses one post for the post page: the post itself, and
