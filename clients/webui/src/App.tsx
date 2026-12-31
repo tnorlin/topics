@@ -18,6 +18,7 @@ import { RequestsPage } from './pages/RequestsPage'
 import { BlocksPage } from './pages/BlocksPage'
 import { HiddenPostsPage } from './pages/HiddenPostsPage'
 import { RegistrationsPage } from './pages/RegistrationsPage'
+import { AdminReportsPage } from './pages/AdminReportsPage'
 import { ConnectionsSidebar } from './components/Connections'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { DmProvider } from './dm/DmContext'
@@ -308,6 +309,20 @@ function AppShell() {
                     pending registrations
                   </button>
                 )}
+                {/* The report inbox entry is NOT gated on a sign-in probe
+                    (unlike pending registrations): every admin-inbox call
+                    and 403 denial is audited server-side (api#162 R1 F6),
+                    so probing would write a denial row per sign-in. The
+                    page answers 403 with an access note instead. The label
+                    says who it is for (webui#122 R1 F4) so curious clicks
+                    are expectation-set rather than signal-training. */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setSettingsOpen(false); navigate('/admin/reports') }}
+                >
+                  report inbox (platform admins)
+                </button>
                 <SourceLink className="settings-source" role="menuitem" />
                 <button
                   type="button"
@@ -381,6 +396,9 @@ function AppShell() {
                 // Registration approval backlog (vibe-topics #145); the
                 // page itself shows an access note on 403 (non-approver).
                 { path: '/admin/registrations', element: <RegistrationsPage /> },
+                // Platform-admin report inbox (vibe-topics #42 slice 3);
+                // like registrations, the page shows an access note on 403.
+                { path: '/admin/reports', element: <AdminReportsPage /> },
                 { path: '/profile', element: <ProfilePage /> },
                 { path: '/settings', element: <ProfilePage /> },
                 { path: '/messages', element: <Suspense fallback={loading}><MessagesPage /></Suspense> },

@@ -4,7 +4,8 @@ import type { AuthorAvatars, TopicMessage } from '../types'
 import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
 import { HIDES_CHANGED } from '../lib/hides'
-import { AuthorAvatar, AuthorName, HideButton, PostTime, ReactionBar, VoteButton } from './common'
+import { canReport } from '../lib/reports'
+import { AuthorAvatar, AuthorName, HideButton, PostTime, ReactionBar, ReportButton, VoteButton } from './common'
 import { BlockedCollapse } from './MessageBody'
 
 // Cadence for re-fetching an expanded thread (vibe-topics #180); matches
@@ -111,6 +112,10 @@ export function ReplyItem({
         {!!currentDID() && currentDID() !== r.authorDid && !deleted && (
           <HideButton uri={r.uri} onHidden={onHidden} onError={onError} />
         )}
+        {/* Report (vibe-topics #42 slice 3), same gates as hide; the
+            deleted prop can differ from r.deleted (tombstone fold), so
+            it stays an explicit check on top of canReport. */}
+        {!deleted && canReport(r, currentDID()) && <ReportButton msg={r} />}
       </div>
       {folded && count > 0 && (
         <span className="hint fold-hint">

@@ -1,6 +1,7 @@
 import { currentDID } from '../../api'
+import { canReport } from '../../lib/reports'
 import type { MediaRef, Topic, TopicMessage } from '../../types'
-import { AuthorAvatar, AuthorName, HideButton, PanelModal, PostTime, ReactionBar, VoteButton } from '../../components/common'
+import { AuthorAvatar, AuthorName, HideButton, PanelModal, PostTime, ReactionBar, ReportButton, VoteButton } from '../../components/common'
 import { MediaPicker } from '../../components/MediaPicker'
 import { PostHeader } from '../../components/PostHeader'
 import { ThreadBlock } from '../../components/ThreadBlock'
@@ -156,6 +157,10 @@ export function MessagesPanel({
                   onError={setMessage}
                 />
               )}
+              {/* Report (vibe-topics #42 slice 3): same gates as hide —
+                  never the caller's own post; the dialog offers the post
+                  or its author as the target. */}
+              {canReport(m, me) && <ReportButton msg={m} />}
               {m.inNews ? (
                 <VoteButton msg={m} onToggled={(voted) => onReload(m, { voted })} onError={setMessage} />
               ) : (

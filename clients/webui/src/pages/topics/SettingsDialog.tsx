@@ -2,6 +2,7 @@ import type { MemberVisibility, Topic } from '../../types'
 import { ROLES } from '../../lib/topics'
 import { ModeratorsSection } from './ModeratorsSection'
 import { ModerationSection } from './ModerationSection'
+import { ReportsSection } from './ReportsSection'
 import { OwnershipSection } from './OwnershipSection'
 import { HandoverHistorySection } from './HandoverHistorySection'
 import { ArchiveSection } from './ArchiveSection'
@@ -71,6 +72,7 @@ export function SettingsDialog({
       </button>
       <ModeratorsSection topic={topic} />
       <ModerationSection topic={topic} />
+      <ReportsSection topic={topic} />
       {/* key={topic.uri} (webui#113 R1 m1): the popup is not modal, so
           without the remount a topic switch would keep the previous
           topic's handover target and shown state. */}

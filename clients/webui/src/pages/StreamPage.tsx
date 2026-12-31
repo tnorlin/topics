@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { APIError, api, currentDID, deleteMessage } from '../api'
 import type { AuthorAvatars, TopicMessage } from '../types'
 import { MessageBody } from '../components/MessageBody'
-import { HideButton, ReactionBar, VoteButton, parseAPITime } from '../components/common'
+import { HideButton, ReactionBar, ReportButton, VoteButton, parseAPITime } from '../components/common'
+import { canReport } from '../lib/reports'
 import { ThreadBlock } from '../components/ThreadBlock'
 import { StreamComposer } from '../components/StreamComposer'
 import { useLocation, useNavigate } from '../lib/router'
@@ -376,6 +377,8 @@ export function StreamPage({
                   onError={setMessage}
                 />
               )}
+              {/* Report (vibe-topics #42 slice 3), same gates as hide. */}
+              {canReport(m, currentDID()) && <ReportButton msg={m} />}
               {m.inNews ? (
                 <VoteButton msg={m} onToggled={(voted) => void refresh(undefined, undefined, { uri: m.uri, voted })} onError={setMessage} />
               ) : (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { REACTION_EMOJIS } from '../lib/topics'
 import { api, APIError, currentDID } from '../api'
 import { hideMessage } from '../lib/hides'
+import { ReportDialog } from './ReportDialog'
 import type { TopicMessage } from '../types'
 import { SOURCE_URL, WEBUI_VERSION } from '../lib/source'
 import { TRUST_URL, useInstanceNotice } from '../lib/instance'
@@ -40,6 +41,38 @@ export function HideButton({
     >
       {busy ? 'hiding…' : 'hide'}
     </button>
+  )
+}
+
+// ReportButton opens the report dialog for a post (vibe-topics #42,
+// slice 3): the reporter picks the post or its author, a reason category
+// and an optional note. Rendered next to HideButton under the same gates
+// (not the caller's own post, not deleted) — a report needs a topic
+// context, which TopicMessage always carries.
+export function ReportButton({ msg }: { msg: TopicMessage }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary msg-report"
+        aria-label="report this post or its author"
+        title="report this post or its author to the topic's moderators"
+        onClick={() => setOpen(true)}
+      >
+        report
+      </button>
+      {open && (
+        <ReportDialog
+          topicUri={msg.topicUri}
+          topicName={msg.topicName}
+          postUri={msg.uri}
+          authorDid={msg.authorDid}
+          authorName={msg.authorName}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   )
 }
 

@@ -4,8 +4,9 @@ import type { MessageItemResponse, PostLink, TopicMessage } from '../types'
 import { pollReaction } from '../lib/reactions'
 import { pollVote } from '../lib/votes'
 import { HIDES_CHANGED } from '../lib/hides'
+import { canReport } from '../lib/reports'
 import { MessageBody } from './MessageBody'
-import { HideButton, ReactionBar, VoteButton } from './common'
+import { HideButton, ReactionBar, ReportButton, VoteButton } from './common'
 import { ThreadBlock } from './ThreadBlock'
 
 type Fetched =
@@ -155,6 +156,8 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
           {!msg.deleted && currentDID() && currentDID() !== msg.authorDid && (
             <HideButton uri={msg.uri} onHidden={() => void load(false)} onError={setMessage} />
           )}
+          {/* Report (vibe-topics #42 slice 3), same gates as hide. */}
+          {canReport(msg, currentDID()) && <ReportButton msg={msg} />}
         </div>
       </li>
     )
@@ -191,6 +194,7 @@ export function PostPage({ link, onBack, onOpenProfile, setMessage }: {
               {!anchorMsg.deleted && currentDID() && currentDID() !== anchorMsg.authorDid && (
                 <HideButton uri={anchorMsg.uri} onHidden={() => void load(false)} onError={setMessage} />
               )}
+              {canReport(anchorMsg, currentDID()) && <ReportButton msg={anchorMsg} />}
             </div>
             {targetMsg && <ul className="messages deep-link-reply">{targetCard(targetMsg)}</ul>}
             <ThreadBlock

@@ -299,6 +299,70 @@ describe('dm messaging: one device each', () => {
     }
   })
 
+  // #155 acceptance: "Forward secrecy: an old message can't be decrypted
+  // with the current keys, shown by a test." The attack modeled here is an
+  // attacker who holds the recipient device's CURRENT state (a snapshot of
+  // its keys) plus old ciphertexts captured from the server.
+  it("an old message can't be decrypted with the current keys (forward secrecy)", async () => {
+    const net = network()
+    const alice = await device(net, 'alice')
+    const bob = await device(net, 'bob')
+    const trustRoot = fromB64(certs.trustRoot)
+    const load = () => vault(bob.kv).load(BOB).then((r) => r!.snapshot)
+    // The plaintext unwrap both controls share (R1 N3): decrypt → JSON →
+    // base64 → JSON → the message text.
+    const textOf = (dev: bridge.Device, body: Uint8Array): string => {
+      const got = JSON.parse(dev.decrypt(body, trustRoot, clock()))
+      return (JSON.parse(new TextDecoder().decode(fromB64(got.plaintext))) as { text: string }).text
+    }
+
+    // Bob's state before any message: no session with Alice yet.
+    const before = await load()
+
+    // Three messages from Alice; the envelopes exactly as the PDS stores
+    // them, captured before Bob reads anything.
+    await alice.m.sendText(BOB, 'first secret')
+    await alice.m.sendText(BOB, 'second secret')
+    await alice.m.sendText(BOB, 'third secret')
+    const old = net.accounts.get(BOB)!.devices.get(1)!.inbox.map((e) => fromB64(e.body))
+    expect(old).toHaveLength(3)
+
+    // Control: the pre-message state DOES decrypt the first envelope —
+    // that is how first contact works at all. Same ciphertext, earlier keys.
+    const early = bridge.Device.restore(before)
+    try {
+      expect(textOf(early, old[0])).toBe('first secret')
+    } finally {
+      early.free()
+    }
+
+    // Bob reads all three with his real device: the ratchet advances and
+    // the spent message keys are deleted from his state.
+    await bob.m.fetch({ contacts })
+    expect(texts(await bob.m.conversation(ALICE))).toEqual(['first secret', 'second secret', 'third secret'])
+
+    // The attack: current keys + old ciphertexts. None of the old
+    // envelopes decrypt any more. The pinned reason (R1 N1) is libsignal's
+    // spent-message-key error — a future bridge change that made these
+    // throw for some other reason fails loudly here instead of passing
+    // silently.
+    const attack = bridge.Device.restore(await load())
+    try {
+      for (const body of old) {
+        expect(() => attack.decrypt(body, trustRoot, clock())).toThrow(/old counter/)
+      }
+      // Control: the same current keys still decrypt NEW mail, so the
+      // failures above are the old message keys being gone, not a dead
+      // or corrupted state.
+      await alice.m.sendText(BOB, 'after the snapshot')
+      const inbox = net.accounts.get(BOB)!.devices.get(1)!.inbox
+      const fresh = fromB64(inbox[inbox.length - 1].body)
+      expect(textOf(attack, fresh)).toBe('after the snapshot')
+    } finally {
+      attack.free()
+    }
+  })
+
   it('stores a redelivered envelope once', async () => {
     const net = network()
     const alice = await device(net, 'alice')
