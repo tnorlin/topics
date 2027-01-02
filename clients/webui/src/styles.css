@@ -274,8 +274,10 @@ a.subject-link:hover { text-decoration: underline; }
 .topic-ref { color: #7ea0f0; font-size: 0.85rem; }
 .post-time { margin-left: 0.5rem; color: #9aa3b2; font-size: 0.85rem; }
 .level-badge { background: #3b4252; }
-.invite-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
+.invite-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; flex-wrap: wrap; }
 .invite-row code { background: #2e3440; padding: 0.1rem 0.35rem; border-radius: 3px; }
+.invite-person-form { display: inline-flex; align-items: center; gap: 0.35rem; }
+.invite-person-form input { width: 10rem; font-size: 0.8rem; padding: 0.15rem 0.35rem; }
 .join-form { margin-top: 0.75rem; }
 .settings-link { font-size: 0.8rem; color: #81a1c1; }
 .settings-panel .settings-form { padding: 0.75rem 0; }
@@ -679,3 +681,19 @@ fieldset.visibility legend { padding: 0; font-size: 0.85rem; opacity: 0.8; }
 .report-queue-form input { width: 100%; }
 .report-row .report-note { margin: 0.25rem 0; color: #c8cdd5; overflow-wrap: anywhere; }
 .report-row .notif-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+
+/* Community guidance (vibe-topics #242 slice 3): the top-bar heading in
+   the messages panel and the settings section. */
+.topic-guidance { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid #2a2f3a; border-radius: 8px; background: #1d222c; }
+.guidance-line { margin: 0.15rem 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.guidance-line strong { color: #9fc1ff; }
+.guidance-rules { margin-top: 0.25rem; }
+.guidance-rules summary { cursor: pointer; color: #9aa3b2; font-size: 0.85rem; }
+.guidance-rules p { margin: 0.25rem 0 0; font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guidance-section { margin-top: 0.75rem; }
+.guidance-section form { display: flex; flex-direction: column; gap: 0.4rem; }
+.guidance-section label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.9rem; }
+.guidance-section input, .guidance-section textarea { width: 100%; }
+.guidance-readonly { margin: 0.25rem 0; }
+.guidance-lock { margin-top: 0.5rem; font-size: 0.85rem; }
+.guidance-lock label { display: flex; flex-direction: row; align-items: center; gap: 0.25rem; }

@@ -264,6 +264,7 @@ function AppShell() {
             onOpenPost={(link) => navigate(postPath(link.postUri, link.parentUri))}
             onOpenRegistrations={() => navigate('/admin/registrations')}
             onOpenTopic={(uri, name) => navigate(`/?topic=${encodeURIComponent(name)}&uri=${encodeURIComponent(uri)}`)}
+            onJoined={() => void refreshSubscribedTopics()}
           />
           <div className="settings-menu">
             <button

@@ -1,0 +1,226 @@
+[
+  {
+    "backend": "coder",
+    "candidate": "pion",
+    "requestedDecoder": "native",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "native",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 221.91783774896743,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 12.531300090746003,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "coder",
+    "candidate": "pion",
+    "requestedDecoder": "wasm",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "wasm",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 221.89865099202393,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 11.994206083896133,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "coder",
+    "candidate": "darui",
+    "requestedDecoder": "native",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "native",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 821.0306351900332,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 38.10288335692238,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "coder",
+    "candidate": "darui",
+    "requestedDecoder": "wasm",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "wasm",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 821.1078063602176,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 38.107268258336035,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "gorilla",
+    "candidate": "pion",
+    "requestedDecoder": "native",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "native",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 221.91783774896743,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 13.66427156586479,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "gorilla",
+    "candidate": "pion",
+    "requestedDecoder": "wasm",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "wasm",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 221.89865099202393,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 11.994206083896133,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "gorilla",
+    "candidate": "darui",
+    "requestedDecoder": "native",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "native",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 821.0306351900332,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 38.10288335692238,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  },
+  {
+    "backend": "gorilla",
+    "candidate": "darui",
+    "requestedDecoder": "wasm",
+    "browserVersion": "161.0.8219.4",
+    "decoder": "wasm",
+    "nativeSupported": true,
+    "selectedProtocol": "topics-voice.opus48k.stereo.v1",
+    "framesReceived": 24,
+    "framesDecoded": 24,
+    "gaps": 1,
+    "resets": 1,
+    "decodeErrors": 0,
+    "decodeErrorMessages": [],
+    "nonzeroSamples": 46080,
+    "closeCode": 1000,
+    "offline": {
+      "frames": 24000,
+      "energy": 821.1078063602176,
+      "durationSeconds": 0.5
+    },
+    "realtime": {
+      "frames": 24000,
+      "energy": 41.375272441221526,
+      "durationSeconds": 0.5,
+      "state": "running"
+    }
+  }
+]

@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { APIError, api, currentDID } from '../../api'
-import type { Topic, TopicInviteInfo } from '../../types'
-
+import type { InvitePersonRequest, Topic, TopicInviteInfo } from '../../types'
 // Invite state for the topics list (vibe-topics #152: grouped out of
 // TopicsPage). loadInviteInfo fetches one topic's invite state when a member
 // asks for it ("invite…"), never for a result page, so a search costs no
@@ -86,5 +85,34 @@ export function useInvites(setMessage: (m: string | null) => void) {
     }
   }
 
-  return { inviteInfo, inviteFocusUri, focusOnMount, loadInviteInfo, handleGenerateInvite }
+  // handleInvitePerson sends a server-side invitation to a specific
+  // person (vibe-topics #77). The target is a handle or DID — the
+  // server resolves handles. No code is generated; the invitee gets a
+  // topic_invite notification with a join action. Rate-limited per
+  // inviter server-side (#66).
+  const [invitePersonBusy, setInvitePersonBusy] = useState<Record<string, boolean>>({})
+
+  async function handleInvitePerson(topic: Topic, target: string) {
+    const trimmed = target.trim()
+    if (!trimmed) return
+    setInvitePersonBusy((m) => ({ ...m, [topic.uri]: true }))
+    try {
+      // A DID starts with "did:" (case-insensitive per R1 F5); anything
+      // else is treated as a handle.
+      const body: InvitePersonRequest = trimmed.toLowerCase().startsWith('did:')
+        ? { topicUri: topic.uri, targetDid: trimmed }
+        : { topicUri: topic.uri, targetHandle: trimmed }
+      await api('/api/v1/invites/person', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      setMessage(`invitation sent to ${trimmed} for ${topic.name}`)
+    } catch (e) {
+      setMessage(e instanceof APIError ? e.message : 'invite failed')
+    } finally {
+      setInvitePersonBusy((m) => ({ ...m, [topic.uri]: false }))
+    }
+  }
+
+  return { inviteInfo, inviteFocusUri, focusOnMount, loadInviteInfo, handleGenerateInvite, handleInvitePerson, invitePersonBusy }
 }

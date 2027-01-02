@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice listener wire spike</title>
+    <style>
+      body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; }
+      form { display: grid; gap: 0.75rem; }
+      label { display: grid; gap: 0.25rem; }
+      input, select, button { font: inherit; padding: 0.45rem; }
+      #result { min-height: 12rem; padding: 1rem; background: #f4f4f4; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Voice listener wire spike</h1>
+    <p>Loopback-only development harness. Automated decode and render checks are not human listening, production jitter-buffer validation, or a codec selection.</p>
+    <form id="spike-form" autocomplete="off">
+      <label>Loopback WebSocket URL
+        <input id="url" name="url" type="text" value="ws://127.0.0.1:9099/listener" required spellcheck="false" />
+      </label>
+      <label>One-time spike credential
+        <input id="credential" name="credential" type="password" minlength="32" required autocomplete="off" spellcheck="false" />
+      </label>
+      <label>Decoder
+        <select name="decoder">
+          <option value="auto">Automatic native/WASM fallback</option>
+          <option value="native">Native WebCodecs</option>
+          <option value="wasm">WASM opus-decoder</option>
+        </select>
+      </label>
+      <label>Expected wire frames
+        <input name="expectedFrames" type="number" value="24" min="1" max="10000" required />
+      </label>
+      <label><span><input name="realtime" type="checkbox" checked /> Run real-time AudioContext render after offline render</span></label>
+      <button id="start" type="submit">Run spike</button>
+    </form>
+    <p id="status" role="status"></p>
+    <pre id="result"></pre>
+    <script type="module" src="/src/voice-spike/main.ts"></script>
+  </body>
+</html>

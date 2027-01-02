@@ -1,7 +1,60 @@
+import { useState } from 'react'
 import { currentDID } from '../../api'
 import type { Topic, TopicInviteInfo } from '../../types'
 import { byRankThenName } from '../../lib/topics'
 import { describeAudience } from '../../lib/audience'
+
+// InvitePersonForm is the "invite a person" input (vibe-topics #77):
+// instead of generating a code to pass on by hand, the inviter targets
+// a specific person by handle or DID. The server creates a DID-bound
+// invitation and fires a topic_invite notification — no code is
+// exposed. Local input state per topic row; the busy flag comes from
+// the parent hook so concurrent invites to different topics don't
+// block each other.
+function InvitePersonForm({
+  topic,
+  busy,
+  onInvitePerson,
+}: {
+  topic: Topic
+  busy: boolean
+  onInvitePerson: (t: Topic, target: string) => void
+}) {
+  const [target, setTarget] = useState('')
+  const submit = () => {
+    const trimmed = target.trim()
+    if (!trimmed || busy) return
+    onInvitePerson(topic, trimmed)
+    setTarget('')
+  }
+  return (
+    <span className="invite-person-form">
+      <input
+        type="text"
+        value={target}
+        placeholder="handle or DID"
+        aria-label={`invite a person to ${topic.name}`}
+        disabled={busy}
+        onChange={(e) => setTarget(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            submit()
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="secondary"
+        aria-label={`send invitation to ${target || 'person'} for ${topic.name}`}
+        disabled={busy || !target.trim()}
+        onClick={submit}
+      >
+        {busy ? 'sending…' : 'invite person'}
+      </button>
+    </span>
+  )
+}
 
 // The topics list with invite rows, rank arrows and drag-and-drop reorder
 // (vibe-topics #152: moved out of TopicsPage). Purely presentational plus
@@ -21,6 +74,8 @@ export function TopicList({
   onAdminRequests,
   onInviteLoad,
   onGenerateInvite,
+  onInvitePerson,
+  invitePersonBusy,
   swapRanks,
   searching,
   searchError,
@@ -48,6 +103,9 @@ export function TopicList({
   onAdminRequests: (t: Topic) => void
   onInviteLoad: (uri: string) => void
   onGenerateInvite: (t: Topic) => void
+  // #77: direct person-to-person invitation — target a handle or DID.
+  onInvitePerson: (t: Topic, target: string) => void
+  invitePersonBusy: Record<string, boolean>
   swapRanks: (from: Topic, to: Topic, fromPos: number, toPos: number) => void
 }) {
   return (
@@ -190,6 +248,14 @@ export function TopicList({
                       >
                         generate code
                       </button>
+                      {/* #77: direct person-to-person invitation — the
+                          invitee gets a notification with a join action,
+                          no code to pass on by hand. */}
+                      <InvitePersonForm
+                        topic={t}
+                        busy={!!invitePersonBusy[t.uri]}
+                        onInvitePerson={onInvitePerson}
+                      />
                     </>
                   )}
                 </div>

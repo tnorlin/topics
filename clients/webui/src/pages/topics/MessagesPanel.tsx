@@ -70,6 +70,30 @@ export function MessagesPanel({
 }) {
   return (
     <PanelModal title={openTopic.name} onClose={onClose} headingRef={messagesHeading}>
+      {/* Community guidance (vibe-topics #242 slice 3): a one-two line
+          on-topic/off-topic heading plus an expandable rules affordance,
+          shown when any guidance field is set. Public metadata — visible
+          to everyone who can see the topic, not just members. */}
+      {(openTopic.onTopic || openTopic.offTopic || openTopic.rules) && (
+        <div className="topic-guidance">
+          {openTopic.onTopic && (
+            <p className="guidance-line">
+              <strong>on-topic:</strong> {openTopic.onTopic}
+            </p>
+          )}
+          {openTopic.offTopic && (
+            <p className="guidance-line">
+              <strong>off-topic:</strong> {openTopic.offTopic}
+            </p>
+          )}
+          {openTopic.rules && (
+            <details className="guidance-rules">
+              <summary>rules</summary>
+              <p>{openTopic.rules}</p>
+            </details>
+          )}
+        </div>
+      )}
       <form className="message-form" onSubmit={(e) => void onPost(e, openTopic)}>
         <input
           placeholder="subject"

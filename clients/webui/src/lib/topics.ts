@@ -186,6 +186,13 @@ export function topicFromWire(t: Topic): Topic {
     // callers can rely on a boolean and a numeric string (#91 step 4).
     archived: t.archived === true,
     archivedAt: String(t.archivedAt ?? '0'),
+    // Guidance fields (#242): protojson emits camelCase; EmitUnpopulated
+    // emits "" / false for unset topics. Normalize so callers can rely on
+    // strings and a boolean.
+    onTopic: String(t.onTopic ?? ''),
+    offTopic: String(t.offTopic ?? ''),
+    rules: String(t.rules ?? ''),
+    guidanceLocked: t.guidanceLocked === true,
   }
   // The wire's invite rights are proto enum strings, any case.
   const isv = t.inviteSettings as { rights?: string; selectedDids?: string[] } | undefined

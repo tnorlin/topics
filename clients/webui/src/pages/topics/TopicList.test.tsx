@@ -45,6 +45,8 @@ function list(results: Topic[]) {
       onAdminRequests={() => {}}
       onInviteLoad={() => {}}
       onGenerateInvite={() => {}}
+      onInvitePerson={() => {}}
+      invitePersonBusy={{}}
       swapRanks={() => {}}
     />
   )

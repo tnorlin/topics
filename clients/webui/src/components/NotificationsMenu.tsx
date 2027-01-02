@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, APIError, getToken, reviewRegistration } from '../api'
 import { AuthorName, PostTime } from './common'
-import type { NotificationEvent, NotificationListResponse, PostLink } from '../types'
+import type { AcceptTopicInviteRequest, AcceptTopicInviteResponse, NotificationEvent, NotificationListResponse, PostLink } from '../types'
 import { buttonState, connect, getConnectionState, ignore, USER_ROLE, type ConnectionState } from '../lib/connections'
 import { blockUser, confirmBlock } from '../lib/blocks'
-
 // The header poll cadence: until SSE (#20) justifies a push, one page
 // per interval carries both the list and the badge (unreadCount) in a
 // single request — the pairing the backend built the response for.
@@ -27,6 +26,9 @@ function eventText(kind: string, name?: string): string {
     // decision. name is the registrant's handle (service stores it with
     // the notification); fall back to the DID if it's missing.
     case 'registration': return `@${name || 'unknown'} registered — waiting for your approval`
+    // vibe-topics #77: a member invited the recipient to a topic.
+    // Rendered by TopicInviteRow which names the topic and offers join.
+    case 'topic_invite': return 'invited you to a topic'
     default: return 'interacted with you'
   }
 }
@@ -101,13 +103,73 @@ function ModerationNoticeRow({ n, onOpenTopic }: { n: NotificationEvent; onOpenT
   )
 }
 
+// TopicInviteRow renders a #77 topic_invite notification: a member
+// invited the recipient to an invited/hidden topic by targeting them
+// directly. subjectUri is the topic URI (resolved to a name like the
+// handover rows). The "join" button calls AcceptTopicInvite — the
+// invitation is bound to the recipient's DID, no code involved. After
+// joining, the row shows "joined" and the next poll drops it (the
+// invitation is no longer pending).
+function TopicInviteRow({
+  n,
+  onOpenTopic,
+  onJoin,
+  joinState,
+}: {
+  n: NotificationEvent
+  onOpenTopic?: (uri: string, name: string) => void
+  onJoin: (topicUri: string) => void
+  // #77 R1 F4: 'joining' shows "joining…" (not premature "joined");
+  // 'joined' shows the success label; undefined shows the join button.
+  joinState?: 'joining' | 'joined' | 'already handled'
+}) {
+  const [name, setName] = useState<string | null>(topicNameCache.get(n.subjectUri) ?? null)
+  useEffect(() => {
+    if (name !== null) return
+    let dead = false
+    void topicNameOf(n.subjectUri).then((nm) => { if (!dead) setName(nm) })
+    return () => { dead = true }
+  }, [n.subjectUri, name])
+  const label = `invited you to ${name ?? 'a topic'}`
+  return (
+    <>
+      {name === null || !onOpenTopic ? (
+        <span className="notif-text">{label}</span>
+      ) : (
+        <button
+          type="button"
+          className="notif-text notif-link"
+          onClick={() => onOpenTopic(n.subjectUri, name)}
+        >
+          {label}
+        </button>
+      )}
+      {joinState === 'joining' ? (
+        <span className="notif-text notif-answer">joining…</span>
+      ) : joinState === 'joined' || joinState === 'already handled' ? (
+        <span className="notif-text notif-answer">{joinState}</span>
+      ) : (
+        <span className="notif-actions">
+          <button
+            type="button"
+            aria-label={`join ${name ?? 'the topic'}`}
+            onClick={() => onJoin(n.subjectUri)}
+          >
+            join
+          </button>
+        </span>
+      )}
+    </>
+  )
+}
+
 // NotificationsMenu is the header's notifications affordance: a blue
 // dot while unreadCount > 0, and an anchored popup listing the latest
 // events (vibe-topics #40). Opening the popup marks everything seen
 // (PUT /api/v1/notifications/seen — the per-user marker advances to
 // now, so the dot clears). Dismissal mirrors the settings menu:
 // click outside or Escape; Escape restores focus to the toggle.
-export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onOpenRegistrations, onOpenTopic, onError }: {
+export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost, onOpenRegistrations, onOpenTopic, onError, onJoined }: {
   onOpenProfile: (did: string) => void
   // Opens a profile page, where connection notifications link (#154).
   onOpenProfilePage: (did: string) => void
@@ -122,6 +184,9 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
   onOpenTopic?: (uri: string, name: string) => void
   // Shows a failed action, as the rest of the app does (#60 R1 W21).
   onError?: (msg: string) => void
+  // #77 R1 F3: fired after a successful topic-invite accept so the
+  // parent can refresh local subscription state without a full reload.
+  onJoined?: (res: AcceptTopicInviteResponse) => void
 }) {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<NotificationEvent[]>([])
@@ -293,6 +358,38 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
     }
   }
 
+  // answerInvite accepts a topic invitation (vibe-topics #77): the
+  // "join" button on a topic_invite notification. The invitation is
+  // bound to the caller's DID — no code. A 404 (already accepted,
+  // expired, or never invited) is not an error: the row shows "already
+  // handled" and drops out on the next poll. On success the row shows
+  // "joined" immediately, onJoined fires so the parent can refresh
+  // local subscription state (R1 F3), and the next poll drops the row
+  // server-side.
+  async function answerInvite(topicUri: string) {
+    setAnswered((a) => ({ ...a, [topicUri]: 'joining' }))
+    try {
+      const body: AcceptTopicInviteRequest = { topicUri }
+      const res = await api<AcceptTopicInviteResponse>('/api/v1/invites/accept', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      setAnswered((a) => ({ ...a, [topicUri]: 'joined' }))
+      onJoined?.(res)
+    } catch (err) {
+      if (err instanceof APIError && (err.status === 404 || err.status === 409)) {
+        setAnswered((a) => ({ ...a, [topicUri]: 'already handled' }))
+        return
+      }
+      onError?.(err instanceof APIError ? err.message : 'something went wrong; try again')
+      setAnswered((a) => {
+        const next = { ...a }
+        delete next[topicUri]
+        return next
+      })
+    }
+  }
+
   function toggle() {
     const next = !open
     setOpen(next)
@@ -338,6 +435,15 @@ export function NotificationsMenu({ onOpenProfile, onOpenProfilePage, onOpenPost
                 // #42 slice 4: delayed, category-only notice of a
                 // report-driven moderation action; links to the topic.
                 <ModerationNoticeRow n={n} onOpenTopic={onOpenTopic} />
+              ) : n.kind === 'topic_invite' ? (
+                // #77: direct person-to-person invitation; the join
+                // button accepts the server-side invitation (no code).
+                <TopicInviteRow
+                  n={n}
+                  onOpenTopic={onOpenTopic}
+                  onJoin={(uri) => void answerInvite(uri)}
+                  joinState={answered[n.subjectUri] as 'joining' | 'joined' | 'already handled' | undefined}
+                />
               ) : postUri ? (
                 // A button, not href="#": no bare-# new tab, and the post
                 // page takes focus when this popup unmounts (#43 R1 F7).

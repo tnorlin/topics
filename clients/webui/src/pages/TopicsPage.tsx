@@ -158,6 +158,8 @@ export function TopicsPage({
         onAdminRequests={(t) => void admin.openAdminRequests(t)}
         onInviteLoad={(uri) => void invites.loadInviteInfo(uri)}
         onGenerateInvite={(t) => void invites.handleGenerateInvite(t)}
+        onInvitePerson={(t, target) => void invites.handleInvitePerson(t, target)}
+        invitePersonBusy={invites.invitePersonBusy}
         swapRanks={(from, to, fromPos, toPos) => void subs.swapRanks(from, to, fromPos, toPos)}
         searchError={listing.searchError}
         uuidSuggestion={listing.uuidSuggestion}
@@ -216,6 +218,15 @@ export function TopicsPage({
             // both, same as the handover refresh. ArchiveSection polls
             // the topic until it is gone before calling this on delete.
             void subs.refreshSubscribed()
+            void listing.runSearch(listing.search, listing.parentUri)
+          }}
+          onGuidanceChanged={() => {
+            // #242 slice 3: after a guidance save the list snapshot
+            // still shows the old fields until the index moves — refresh
+            // the search so the NEXT panel open picks up the new values.
+            // An already-open panel keeps its snapshot (panel.openTopic
+            // is set only by openTopicMessages); the server remains the
+            // authority on the saved values.
             void listing.runSearch(listing.search, listing.parentUri)
           }}
         />
