@@ -39,18 +39,6 @@ export interface Topic {
   // The #91 step-4 delete freeze (7 days) runs from this timestamp, so a
   // re-archive refreshes it.
   archivedAt?: string
-  // Per-subtopic community guidance (vibe-topics #242): what belongs in
-  // the topic, what does not, and the full rules text. Public metadata
-  // written only via SetTopicGuidance (PUT /api/v1/topics/guidance).
-  // Size caps (code points): onTopic/offTopic 200, rules 2000. Empty
-  // string means unset. protojson emits camelCase names.
-  onTopic?: string
-  offTopic?: string
-  rules?: string
-  // True when the guidance fields are locked: while locked only the
-  // topic's creator and platform admins may edit them — appointed
-  // moderators are refused (vibe-topics #242, owner decision 2026-12-31).
-  guidanceLocked?: boolean
 }
 
 export interface MemberVisibility {

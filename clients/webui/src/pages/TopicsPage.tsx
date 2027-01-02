@@ -220,15 +220,6 @@ export function TopicsPage({
             void subs.refreshSubscribed()
             void listing.runSearch(listing.search, listing.parentUri)
           }}
-          onGuidanceChanged={() => {
-            // #242 slice 3: after a guidance save the list snapshot
-            // still shows the old fields until the index moves — refresh
-            // the search so the NEXT panel open picks up the new values.
-            // An already-open panel keeps its snapshot (panel.openTopic
-            // is set only by openTopicMessages); the server remains the
-            // authority on the saved values.
-            void listing.runSearch(listing.search, listing.parentUri)
-          }}
         />
       )}
       <JoinForms

@@ -6,7 +6,6 @@ import { ReportsSection } from './ReportsSection'
 import { OwnershipSection } from './OwnershipSection'
 import { HandoverHistorySection } from './HandoverHistorySection'
 import { ArchiveSection } from './ArchiveSection'
-import { GuidanceSection } from './GuidanceSection'
 
 // The topic settings popup (member visibility), moved out of TopicsPage
 // (vibe-topics #152).
@@ -25,7 +24,6 @@ export function SettingsDialog({
   onSave,
   onOwnershipChanged,
   onArchiveChanged,
-  onGuidanceChanged,
 }: {
   topic: Topic
   popupPos: { x: number; y: number } | null
@@ -41,7 +39,6 @@ export function SettingsDialog({
   onSave: (e: React.FormEvent) => void
   onOwnershipChanged?: () => void
   onArchiveChanged?: () => void
-  onGuidanceChanged?: () => void
 }) {
   return (
     <div
@@ -86,9 +83,6 @@ export function SettingsDialog({
           duplicate both components; ArchiveSection resets on topic.uri
           in its effect instead. */}
       <ArchiveSection topic={topic} subscribed={subscribed} onArchiveChanged={onArchiveChanged} />
-      {/* UNKEYED, same reasoning as ArchiveSection above; GuidanceSection
-          resets on topic.uri in its effect (vibe-topics #242 slice 3). */}
-      <GuidanceSection topic={topic} onGuidanceChanged={onGuidanceChanged} />
       <form className="settings-form" onSubmit={onSave}>
         <h3>visibility</h3>
         <p className="hint">choose who can see you as a member of this topic</p>
